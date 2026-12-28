@@ -1,0 +1,62 @@
+package com.zenkit.camera.camera
+
+import com.zenkit.camera.domain.CameraLens
+import com.zenkit.camera.domain.CameraSettings
+import com.zenkit.camera.domain.FlashMode
+import com.zenkit.camera.domain.LastCapture
+
+/** 当前绑定的摄像头能力，供界面决定闪光灯 / 切换镜头按钮是否可用。 */
+data class CameraCapabilities(
+    val lens: CameraLens,
+    val hasFlashUnit: Boolean,
+    val hasFrontCamera: Boolean,
+    val hasBackCamera: Boolean,
+    val minZoomRatio: Float = 1f,
+    val maxZoomRatio: Float = 1f,
+)
+
+/** 相机引擎抽象：把 CameraX 的异步回调整理成与界面无关的回调接口，便于 ViewModel 单测。 */
+interface CameraController {
+    interface Listener {
+        fun onCameraBound(capabilities: CameraCapabilities)
+        fun onCameraUnavailable(message: String)
+        fun onZoomChanged(ratio: Float, minRatio: Float, maxRatio: Float)
+        fun onPhotoBusyChanged(busy: Boolean) {}
+        fun onPhotoSaved(capture: LastCapture)
+        fun onPhotoFailed(message: String)
+        fun onVideoStarted()
+        fun onVideoPaused()
+        fun onVideoResumed()
+        fun onVideoFinalized(capture: LastCapture?, errorMessage: String?)
+        fun onError(message: String)
+    }
+
+    var listener: Listener?
+
+    /** 画质等设置变化时调用；引擎内部只在需要时重新绑定用例。 */
+    fun updateSettings(settings: CameraSettings)
+
+    fun setLens(lens: CameraLens)
+
+    fun setFlash(mode: FlashMode)
+
+    fun setTorch(enabled: Boolean)
+
+    fun setZoomRatio(ratio: Float)
+
+    /** 点击对焦，坐标相对于预览视图（像素）。 */
+    fun focus(x: Float, y: Float)
+
+    fun takePhoto()
+
+    fun startRecording(audioEnabled: Boolean)
+
+    fun pauseRecording()
+
+    fun resumeRecording()
+
+    fun stopRecording()
+
+    /** ViewModel 销毁时调用：释放相机资源，之后不再使用该实例。 */
+    fun release() {}
+}
