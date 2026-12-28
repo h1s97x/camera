@@ -1,0 +1,33 @@
+package com.zenkit.camera.data
+
+import android.content.Context
+import com.zenkit.camera.domain.CameraSettings
+import com.zenkit.camera.domain.LastCapture
+import com.zenkit.camera.domain.LastCaptureCodec
+import com.zenkit.camera.domain.SettingsCodec
+
+/** 相机偏好与最近一次拍摄结果的本地持久化（SharedPreferences）。 */
+class CameraStore(context: Context) {
+    private val prefs = context.applicationContext
+        .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    fun loadSettings(): CameraSettings =
+        SettingsCodec.decode(prefs.getString(KEY_SETTINGS, null))
+
+    fun saveSettings(settings: CameraSettings) {
+        prefs.edit().putString(KEY_SETTINGS, SettingsCodec.encode(settings)).apply()
+    }
+
+    fun loadLastCapture(): LastCapture? =
+        LastCaptureCodec.decode(prefs.getString(KEY_LAST_CAPTURE, null))
+
+    fun saveLastCapture(capture: LastCapture) {
+        prefs.edit().putString(KEY_LAST_CAPTURE, LastCaptureCodec.encode(capture)).apply()
+    }
+
+    companion object {
+        const val PREFS_NAME = "camera_prefs"
+        const val KEY_SETTINGS = "camera_settings"
+        const val KEY_LAST_CAPTURE = "last_capture"
+    }
+}

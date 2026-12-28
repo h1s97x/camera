@@ -1,0 +1,65 @@
+package com.zenkit.camera.data
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import com.zenkit.camera.domain.LastCapture
+import com.zenkit.camera.domain.PhotoNaming
+import com.zenkit.camera.domain.PhotoQuality
+import com.zenkit.camera.domain.WatermarkFormatter
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.time.ZoneId
+
+/** 拍照后处理：按旋转角度摆正、按需叠加水印、重新编码 JPEG 并写入系统相册。 */
+class PhotoSaver(
+    private val outputStore: MediaOutputStore,
+) {
+    fun processAndSave(
+        jpegBytes: ByteArray,
+        rotationDegrees: Int,
+        quality: PhotoQuality,
+        watermarkEnabled: Boolean,
+        takenAtMs: Long,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): LastCapture {
+        val decoded = BitmapFactory.decodeByteArray(
+            jpegBytes,
+            0,
+            jpegBytes.size,
+            BitmapFactory.Options().apply {
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+                inMutable = true
+            },
+        ) ?: throw IOException("照片解码失败")
+
+        var bitmap = rotateIfNeeded(decoded, rotationDegrees)
+        if (watermarkEnabled) {
+            val watermarked = WatermarkPainter.apply(bitmap, WatermarkFormatter.format(takenAtMs, zone))
+            if (watermarked !== bitmap) {
+                bitmap.recycle()
+                bitmap = watermarked
+            }
+        }
+
+        val encoded = ByteArrayOutputStream()
+        try {
+            if (!bitmap.compress(Bitmap.CompressFormat.JPEG, quality.jpegQuality, encoded)) {
+                throw IOException("照片压缩失败")
+            }
+        } finally {
+            bitmap.recycle()
+        }
+        val name = PhotoNaming.photoName(takenAtMs, zone)
+        return outputStore.saveImage(encoded.toByteArray(), name, takenAtMs)
+    }
+
+    private fun rotateIfNeeded(bitmap: Bitmap, degrees: Int): Bitmap {
+        val normalized = ((degrees % 360) + 360) % 360
+        if (normalized == 0) return bitmap
+        val matrix = Matrix().apply { postRotate(normalized.toFloat()) }
+        val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+        if (rotated !== bitmap) bitmap.recycle()
+        return rotated
+    }
+}
