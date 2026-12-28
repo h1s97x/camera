@@ -1,0 +1,26 @@
+# Changelog
+
+All notable changes to ZenKit Camera will be documented in this file.
+
+The format is based on Keep a Changelog.
+
+## [Unreleased]
+
+### Added
+
+- Android 原生工程骨架：单 `:app` 模块 + 纯 Kotlin `domain/` 包，Kotlin 2.4.21 / AGP 9.4.1 / Gradle 9.8.2，minSdk 26 / targetSdk 36，接入 `zenkit-common` 共享设计系统与 CameraX 1.6.2。
+- 纯 Kotlin 领域层与单元测试（36 个）：`CameraMode`（拍摄模式 / 镜头 / 录像状态 / 闪光灯档位）、`CameraQuality`（照片 / 视频画质）、`CameraSettings` + `SettingsCodec`（容错编解码）、`ShutterPolicy`（快门、辅助键与控件可用性规则）、`RecordingTimer`（只累计有效录制时段的计时状态机与时长格式化）、`ZoomPolicy`（倍率夹取、捏合换算、快捷档位与标签）、`PhotoNaming`（`IMG_` / `VID_` 命名与 `DCIM/Camera` 落盘约定）、`WatermarkFormatter`（水印文案）、`PermissionPolicy`（按系统版本申请与判定权限，麦克风不阻塞录像）、`LastCapture` + `LastCaptureCodec`、`CameraPreferences` 接口。
+- 数据层：`CameraStore`（SharedPreferences 持久化设置与最近拍摄）、`MediaOutputStore`（Android 10+ 走 MediaStore `RELATIVE_PATH` + `IS_PENDING`，Android 9 及以下写公共 `DCIM/Camera` 并写 `DATA` 列；视频输出选项）、`PhotoSaver`（旋转校正、可选水印、按画质重编码 JPEG、写入相册）、`WatermarkPainter`（左下角橙色竖条 + 「ZenKit 相机」+ 中文日期时间星期）、`MediaPreviewLoader`（采样解码缩略图 / 预览图、视频首帧）、`AppContainer`。
+- 相机引擎：`CameraController` 抽象 + `CameraXController` 实现：绑定预览 / 拍照 / 录像用例；拍照（低延迟模式、内存 JPEG、主线程回调 + 单线程 IO 后处理）、录像开始 / 暂停 / 继续 / 停止与结束后保存、错误码中文提示；设置变化按需重绑（录像或拍照处理中延迟重绑）；闪光灯三档与录像常亮补光；缩放、点击对焦（`FocusMeteringAction`）；镜头切换与回退；相机不可用时中文错误信息与重试。
+- 界面状态与 ViewModel：`CameraUiState`（单一界面状态与派生属性）+ `CameraViewModel`（操作翻译、回调归并、录像计时驱动、设置持久化、一次性 Snackbar 提示）；`CameraViewModelTest` 20 个单测（假引擎 + 内存偏好 + 单调时钟）。
+- 取景界面 `CameraScreen`：全屏预览、三等分网格线、对焦圈、变焦档位胶囊与倍率标签、拍照 / 视频模式切换、快门（拍照转圈 / 录像红圆点 / 录制与暂停圆角方块）、暂停 / 继续辅助键、缩略图入口、前后摄切换、顶部录制计时胶囊、设置入口、相机不可用错误卡片与重试。
+- 设置面板 `SettingsSheet`：照片画质（标准 90% / 高清 98%）、视频画质（720P / 1080P / 4K，注明自动回退）、水印开关（仅照片）、网格线开关，底部说明保存位置。
+- 最近拍摄预览 `PhotoPreviewScreen`：照片采样解码全屏显示；视频使用系统 `VideoView` 循环播放、点击暂停 / 继续；顶部文件名与拍摄时间（视频带时长），底部保存位置提示；返回键关闭。
+- 权限与根界面 `CameraApp` / `PermissionScreen`：权限引导页、被拒后前往系统设置、返回前台自动复查、Snackbar 提示；`MainActivity` 锁定竖屏并开启 edge-to-edge。
+- 主题与组件：`CameraTheme`（`CameraPalette` / `CameraShapes` / `CameraTypography`，包裹 `ZenKitTheme` 深色）、自绘 `CameraIcons`、通用按钮 / 分段选择 / 开关行组件。
+- 单元测试共 56 个（8 个 domain 测试类 36 个 + `CameraViewModelTest` 20 个），全部通过。
+- 中文文档：`README.md`、`CHANGELOG.md`、`TODO.md`。
+
+### Changed
+
+- 应用图标由占位矢量图标替换为 ZenKit v2 统一相机图标（key=`camera`）：`zenkit-app-icons-v2/png/camera-foreground.png` / `camera-background.png` 重命名放入 `mipmap-xxxhdpi/` 作为 Adaptive Icon 前景 / 背景层，`mipmap-anydpi-v26/ic_launcher.xml` 与 `ic_launcher_round.xml` 改为引用 `@mipmap/ic_launcher_foreground` / `@mipmap/ic_launcher_background`，并由 `camera.png` 缩放生成 mdpi–xxxhdpi 的 `ic_launcher.png` / `ic_launcher_round.png` 传统图标兜底；删除占位用的 `drawable/ic_launcher_foreground.xml` / `ic_launcher_background.xml`。
