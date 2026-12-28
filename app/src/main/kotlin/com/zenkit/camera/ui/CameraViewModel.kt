@@ -1,0 +1,275 @@
+package com.zenkit.camera.ui
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.zenkit.camera.camera.CameraCapabilities
+import com.zenkit.camera.camera.CameraController
+import com.zenkit.camera.domain.CameraLens
+import com.zenkit.camera.domain.CameraPreferences
+import com.zenkit.camera.domain.CameraSettings
+import com.zenkit.camera.domain.CaptureMode
+import com.zenkit.camera.domain.FlashMode
+import com.zenkit.camera.domain.LastCapture
+import com.zenkit.camera.domain.PhotoQuality
+import com.zenkit.camera.domain.RecordingStatus
+import com.zenkit.camera.domain.RecordingTimer
+import com.zenkit.camera.domain.SecondaryAction
+import com.zenkit.camera.domain.ShutterAction
+import com.zenkit.camera.domain.VideoQuality
+import com.zenkit.camera.domain.ZoomPolicy
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+
+/**
+ * 相机页 ViewModel：把引擎回调归并成 [CameraUiState]，并把用户操作翻译为引擎调用。
+ * 构造参数可注入假引擎 / 内存偏好 / 单调时钟，便于 JVM 单测同步驱动。
+ */
+class CameraViewModel(
+    private val controller: CameraController,
+    private val preferences: CameraPreferences,
+    private val elapsedClock: () -> Long = { System.nanoTime() / 1_000_000L },
+) : ViewModel(), CameraController.Listener {
+
+    private val _state = MutableStateFlow(
+        CameraUiState(
+            settings = preferences.loadSettings(),
+            lastCapture = preferences.loadLastCapture(),
+        ),
+    )
+    val state: StateFlow<CameraUiState> = _state.asStateFlow()
+
+    private var timer = RecordingTimer()
+
+    init {
+        controller.listener = this
+        controller.updateSettings(_state.value.settings)
+    }
+
+    override fun onCleared() {
+        controller.release()
+    }
+
+    // ---------- 用户操作 ----------
+
+    /** 切换闪光灯档位；拍照模式控制拍照闪光，录像模式 ON 表示常亮补光。 */
+    fun cycleFlash() {
+        val current = _state.value
+        if (!current.canChangeFlash) return
+        val next = current.flashMode.next()
+        _state.update { it.copy(flashMode = next) }
+        applyFlashAndTorch(next, current.mode)
+    }
+
+    fun switchLens() {
+        val current = _state.value
+        if (!current.canSwitchLens) return
+        val target = current.lens.toggled()
+        _state.update { it.copy(lens = target, zoomRatio = 1f) }
+        controller.setLens(target)
+    }
+
+    fun selectMode(mode: CaptureMode) {
+        val current = _state.value
+        if (!current.canSwitchMode || current.mode == mode) return
+        _state.update { it.copy(mode = mode) }
+        applyFlashAndTorch(current.flashMode, mode)
+    }
+
+    /** 快门键。[audioEnabled] 为 false 时仍可静音录像，并提示一次。 */
+    fun onShutterClick(audioEnabled: Boolean) {
+        when (_state.value.shutterAction) {
+            ShutterAction.TAKE_PHOTO -> controller.takePhoto()
+            ShutterAction.START_VIDEO -> {
+                if (!audioEnabled) postMessage("未授予麦克风权限，将录制无声视频")
+                controller.startRecording(audioEnabled)
+            }
+            ShutterAction.STOP_VIDEO -> controller.stopRecording()
+            ShutterAction.NONE -> Unit
+        }
+    }
+
+    /** 录像中左侧辅助键：暂停 / 继续。 */
+    fun onSecondaryClick() {
+        when (_state.value.secondaryAction) {
+            SecondaryAction.PAUSE -> controller.pauseRecording()
+            SecondaryAction.RESUME -> controller.resumeRecording()
+            SecondaryAction.NONE -> Unit
+        }
+    }
+
+    /** 双指缩放或点击变焦档位；界面先按夹取结果回显，引擎回调再校准。 */
+    fun onZoomChange(ratio: Float) {
+        val current = _state.value
+        val clamped = ZoomPolicy.clamp(ratio, current.minZoomRatio, current.maxZoomRatio)
+        _state.update { it.copy(zoomRatio = clamped) }
+        controller.setZoomRatio(clamped)
+    }
+
+    fun onZoomPresetClick(preset: Float) {
+        onZoomChange(preset)
+    }
+
+    fun onTapFocus(x: Float, y: Float) {
+        controller.focus(x, y)
+    }
+
+    /** 录像计时刷新，由界面在录制期间周期调用。 */
+    fun tick() {
+        val current = _state.value
+        if (current.recording != RecordingStatus.RECORDING) return
+        val elapsed = timer.elapsed(elapsedClock())
+        if (elapsed != current.elapsedMs) {
+            _state.update { it.copy(elapsedMs = elapsed) }
+        }
+    }
+
+    fun openSettings() {
+        if (!_state.value.canOpenSettings) return
+        _state.update { it.copy(settingsVisible = true) }
+    }
+
+    fun closeSettings() {
+        _state.update { it.copy(settingsVisible = false) }
+    }
+
+    fun setPhotoQuality(quality: PhotoQuality) = updateSettings { it.copy(photoQuality = quality) }
+
+    fun setVideoQuality(quality: VideoQuality) = updateSettings { it.copy(videoQuality = quality) }
+
+    fun setWatermarkEnabled(enabled: Boolean) = updateSettings { it.copy(watermarkEnabled = enabled) }
+
+    fun setGridEnabled(enabled: Boolean) = updateSettings { it.copy(gridEnabled = enabled) }
+
+    fun openPreview() {
+        if (_state.value.lastCapture == null) return
+        _state.update { it.copy(previewVisible = true) }
+    }
+
+    fun closePreview() {
+        _state.update { it.copy(previewVisible = false) }
+    }
+
+    fun consumeMessage() {
+        _state.update { it.copy(message = null) }
+    }
+
+    // ---------- 引擎回调 ----------
+
+    override fun onCameraBound(capabilities: CameraCapabilities) {
+        _state.update {
+            it.copy(
+                lens = capabilities.lens,
+                hasFlashUnit = capabilities.hasFlashUnit,
+                hasFrontCamera = capabilities.hasFrontCamera,
+                hasBackCamera = capabilities.hasBackCamera,
+                minZoomRatio = capabilities.minZoomRatio,
+                maxZoomRatio = capabilities.maxZoomRatio,
+                cameraReady = true,
+                cameraError = null,
+            )
+        }
+        val current = _state.value
+        applyFlashAndTorch(current.flashMode, current.mode)
+    }
+
+    override fun onCameraUnavailable(message: String) {
+        _state.update { it.copy(cameraReady = false, cameraError = message) }
+    }
+
+    override fun onZoomChanged(ratio: Float, minRatio: Float, maxRatio: Float) {
+        _state.update {
+            it.copy(zoomRatio = ratio, minZoomRatio = minRatio, maxZoomRatio = maxRatio)
+        }
+    }
+
+    override fun onPhotoBusyChanged(busy: Boolean) {
+        _state.update { it.copy(photoBusy = busy) }
+    }
+
+    override fun onPhotoSaved(capture: LastCapture) {
+        preferences.saveLastCapture(capture)
+        _state.update {
+            it.copy(photoBusy = false, lastCapture = capture, message = "照片已保存到系统相册")
+        }
+    }
+
+    override fun onPhotoFailed(message: String) {
+        _state.update { it.copy(photoBusy = false, message = message) }
+    }
+
+    override fun onVideoStarted() {
+        val now = elapsedClock()
+        timer = RecordingTimer().start(now)
+        _state.update { it.copy(recording = RecordingStatus.RECORDING, elapsedMs = 0L) }
+    }
+
+    override fun onVideoPaused() {
+        val now = elapsedClock()
+        timer = timer.pause(now)
+        _state.update { it.copy(recording = RecordingStatus.PAUSED, elapsedMs = timer.elapsed(now)) }
+    }
+
+    override fun onVideoResumed() {
+        val now = elapsedClock()
+        timer = timer.resume(now)
+        _state.update { it.copy(recording = RecordingStatus.RECORDING, elapsedMs = timer.elapsed(now)) }
+    }
+
+    override fun onVideoFinalized(capture: LastCapture?, errorMessage: String?) {
+        timer = timer.stop()
+        if (capture != null) {
+            preferences.saveLastCapture(capture)
+            _state.update {
+                it.copy(
+                    recording = RecordingStatus.IDLE,
+                    elapsedMs = 0L,
+                    lastCapture = capture,
+                    message = errorMessage ?: "视频已保存到系统相册",
+                )
+            }
+        } else {
+            _state.update {
+                it.copy(
+                    recording = RecordingStatus.IDLE,
+                    elapsedMs = 0L,
+                    message = errorMessage ?: "录像未保存",
+                )
+            }
+        }
+    }
+
+    override fun onError(message: String) {
+        postMessage(message)
+    }
+
+    // ---------- 内部 ----------
+
+    private fun applyFlashAndTorch(flash: FlashMode, mode: CaptureMode) {
+        controller.setFlash(flash)
+        controller.setTorch(mode == CaptureMode.VIDEO && flash.torchOn)
+    }
+
+    private inline fun updateSettings(transform: (CameraSettings) -> CameraSettings) {
+        val current = _state.value
+        val updated = transform(current.settings)
+        if (updated == current.settings) return
+        _state.update { it.copy(settings = updated) }
+        preferences.saveSettings(updated)
+        controller.updateSettings(updated)
+    }
+
+    private fun postMessage(message: String) {
+        _state.update { it.copy(message = message) }
+    }
+
+    companion object {
+        fun factory(controller: CameraController, preferences: CameraPreferences): ViewModelProvider.Factory =
+            viewModelFactory {
+                initializer { CameraViewModel(controller, preferences) }
+            }
+    }
+}

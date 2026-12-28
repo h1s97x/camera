@@ -1,0 +1,520 @@
+package com.zenkit.camera.ui
+
+import com.zenkit.camera.camera.CameraCapabilities
+import com.zenkit.camera.camera.CameraController
+import com.zenkit.camera.domain.CameraLens
+import com.zenkit.camera.domain.CameraPreferences
+import com.zenkit.camera.domain.CameraSettings
+import com.zenkit.camera.domain.CaptureMode
+import com.zenkit.camera.domain.FlashMode
+import com.zenkit.camera.domain.LastCapture
+import com.zenkit.camera.domain.MediaKind
+import com.zenkit.camera.domain.PhotoQuality
+import com.zenkit.camera.domain.RecordingStatus
+import com.zenkit.camera.domain.SecondaryAction
+import com.zenkit.camera.domain.ShutterAction
+import com.zenkit.camera.domain.VideoQuality
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+private class FakeController : CameraController {
+    override var listener: CameraController.Listener? = null
+    val calls = mutableListOf<String>()
+    val zoomCalls = mutableListOf<Float>()
+    val focusCalls = mutableListOf<Pair<Float, Float>>()
+    var receivedSettings: CameraSettings? = null
+
+    override fun updateSettings(settings: CameraSettings) {
+        receivedSettings = settings
+        calls += "updateSettings"
+    }
+
+    override fun setLens(lens: CameraLens) {
+        calls += "setLens:${lens.name}"
+    }
+
+    override fun setFlash(mode: FlashMode) {
+        calls += "setFlash:${mode.name}"
+    }
+
+    override fun setTorch(enabled: Boolean) {
+        calls += "setTorch:$enabled"
+    }
+
+    override fun setZoomRatio(ratio: Float) {
+        zoomCalls += ratio
+    }
+
+    override fun focus(x: Float, y: Float) {
+        focusCalls += x to y
+    }
+
+    override fun takePhoto() {
+        calls += "takePhoto"
+    }
+
+    override fun startRecording(audioEnabled: Boolean) {
+        calls += "startRecording:$audioEnabled"
+    }
+
+    override fun pauseRecording() {
+        calls += "pauseRecording"
+    }
+
+    override fun resumeRecording() {
+        calls += "resumeRecording"
+    }
+
+    override fun stopRecording() {
+        calls += "stopRecording"
+    }
+}
+
+private class FakePreferences(
+    var settings: CameraSettings = CameraSettings(),
+    var lastCapture: LastCapture? = null,
+) : CameraPreferences {
+    var settingsSaves = 0
+    var captureSaves = 0
+
+    override fun loadSettings(): CameraSettings = settings
+
+    override fun saveSettings(settings: CameraSettings) {
+        this.settings = settings
+        settingsSaves++
+    }
+
+    override fun loadLastCapture(): LastCapture? = lastCapture
+
+    override fun saveLastCapture(capture: LastCapture) {
+        lastCapture = capture
+        captureSaves++
+    }
+}
+
+private val PHOTO_CAPTURE = LastCapture(
+    uri = "content://media/external/images/media/1",
+    kind = MediaKind.PHOTO,
+    displayName = "IMG_20261228_101500.jpg",
+    createdAtMs = 1_000L,
+)
+
+private val VIDEO_CAPTURE = LastCapture(
+    uri = "content://media/external/video/media/2",
+    kind = MediaKind.VIDEO,
+    displayName = "VID_20261228_101600.mp4",
+    createdAtMs = 2_000L,
+    durationMs = 8_400L,
+)
+
+private fun bindFullCamera(
+    controller: FakeController,
+    lens: CameraLens = CameraLens.BACK,
+    hasFlashUnit: Boolean = true,
+    hasFront: Boolean = true,
+    hasBack: Boolean = true,
+    minZoom: Float = 0.6f,
+    maxZoom: Float = 5f,
+) {
+    controller.listener?.onCameraBound(
+        CameraCapabilities(
+            lens = lens,
+            hasFlashUnit = hasFlashUnit,
+            hasFrontCamera = hasFront,
+            hasBackCamera = hasBack,
+            minZoomRatio = minZoom,
+            maxZoomRatio = maxZoom,
+        ),
+    )
+}
+
+class CameraViewModelTest {
+
+    private val controller = FakeController()
+    private val preferences = FakePreferences()
+    private var now = 1_000L
+    private val viewModel = CameraViewModel(controller, preferences) { now }
+
+    @Test
+    fun initialStateLoadsPreferencesAndRegistersListener() {
+        val stored = CameraSettings(
+            photoQuality = PhotoQuality.STANDARD,
+            videoQuality = VideoQuality.UHD_4K,
+            watermarkEnabled = true,
+            gridEnabled = true,
+        )
+        val savedCapture = PHOTO_CAPTURE
+        val prefs = FakePreferences(settings = stored, lastCapture = savedCapture)
+        val vm = CameraViewModel(controller, prefs) { now }
+
+        assertEquals(stored, vm.state.value.settings)
+        assertEquals(savedCapture, vm.state.value.lastCapture)
+        assertTrue(controller.listener === vm)
+        assertEquals(stored, controller.receivedSettings)
+        assertFalse(vm.state.value.cameraReady)
+    }
+
+    @Test
+    fun photoShutterTakesPhotoAndIgnoresWhileBusy() {
+        bindFullCamera(controller)
+        controller.calls.clear()
+
+        viewModel.onShutterClick(audioEnabled = true)
+        assertEquals(listOf("takePhoto"), controller.calls)
+
+        controller.listener!!.onPhotoBusyChanged(true)
+        assertTrue(viewModel.state.value.photoBusy)
+        assertEquals(ShutterAction.NONE, viewModel.state.value.shutterAction)
+
+        viewModel.onShutterClick(audioEnabled = true)
+        assertEquals(listOf("takePhoto"), controller.calls)
+    }
+
+    @Test
+    fun photoSavedPersistsLastCaptureAndShowsMessage() {
+        bindFullCamera(controller)
+        controller.listener!!.onPhotoBusyChanged(true)
+        controller.listener!!.onPhotoSaved(PHOTO_CAPTURE)
+
+        val state = viewModel.state.value
+        assertEquals(PHOTO_CAPTURE, state.lastCapture)
+        assertFalse(state.photoBusy)
+        assertEquals(PHOTO_CAPTURE, preferences.lastCapture)
+        assertEquals(1, preferences.captureSaves)
+        assertNotNull(state.message)
+
+        viewModel.consumeMessage()
+        assertNull(viewModel.state.value.message)
+    }
+
+    @Test
+    fun photoFailedClearsBusyAndShowsError() {
+        bindFullCamera(controller)
+        controller.listener!!.onPhotoBusyChanged(true)
+        controller.listener!!.onPhotoFailed("照片保存失败：存储空间不足")
+
+        assertFalse(viewModel.state.value.photoBusy)
+        assertEquals("照片保存失败：存储空间不足", viewModel.state.value.message)
+        assertNull(viewModel.state.value.lastCapture)
+        assertEquals(0, preferences.captureSaves)
+    }
+
+    @Test
+    fun videoRecordingLifecycleAndTimer() {
+        bindFullCamera(controller)
+        controller.calls.clear()
+        viewModel.selectMode(CaptureMode.VIDEO)
+        assertEquals(CaptureMode.VIDEO, viewModel.state.value.mode)
+
+        viewModel.onShutterClick(audioEnabled = true)
+        assertTrue("startRecording:true" in controller.calls)
+        assertEquals(RecordingStatus.IDLE, viewModel.state.value.recording)
+
+        controller.listener!!.onVideoStarted()
+        assertEquals(RecordingStatus.RECORDING, viewModel.state.value.recording)
+        assertEquals("00:00", viewModel.state.value.timerText)
+        assertEquals(ShutterAction.STOP_VIDEO, viewModel.state.value.shutterAction)
+        assertEquals(SecondaryAction.PAUSE, viewModel.state.value.secondaryAction)
+
+        now = 6_400L
+        viewModel.tick()
+        assertEquals(5_400L, viewModel.state.value.elapsedMs)
+        assertEquals("00:05", viewModel.state.value.timerText)
+
+        viewModel.onSecondaryClick()
+        assertTrue("pauseRecording" in controller.calls)
+        now = 7_400L
+        controller.listener!!.onVideoPaused()
+        assertEquals(RecordingStatus.PAUSED, viewModel.state.value.recording)
+        assertEquals(6_400L, viewModel.state.value.elapsedMs)
+        assertEquals(SecondaryAction.RESUME, viewModel.state.value.secondaryAction)
+
+        // 暂停期间计时冻结
+        now = 17_400L
+        viewModel.tick()
+        assertEquals(6_400L, viewModel.state.value.elapsedMs)
+
+        viewModel.onSecondaryClick()
+        assertTrue("resumeRecording" in controller.calls)
+        controller.listener!!.onVideoResumed()
+        assertEquals(RecordingStatus.RECORDING, viewModel.state.value.recording)
+        assertEquals(6_400L, viewModel.state.value.elapsedMs)
+
+        now = 19_400L
+        viewModel.tick()
+        assertEquals(8_400L, viewModel.state.value.elapsedMs)
+        assertEquals("00:08", viewModel.state.value.timerText)
+
+        viewModel.onShutterClick(audioEnabled = true)
+        assertTrue("stopRecording" in controller.calls)
+        controller.listener!!.onVideoFinalized(VIDEO_CAPTURE, null)
+
+        val state = viewModel.state.value
+        assertEquals(RecordingStatus.IDLE, state.recording)
+        assertEquals(0L, state.elapsedMs)
+        assertEquals("00:00", state.timerText)
+        assertEquals(VIDEO_CAPTURE, state.lastCapture)
+        assertEquals(VIDEO_CAPTURE, preferences.lastCapture)
+        assertEquals(1, preferences.captureSaves)
+        assertEquals("视频已保存到系统相册", state.message)
+    }
+
+    @Test
+    fun videoFinalizedWithErrorShowsMessageAndKeepsLastCapture() {
+        val prefs = FakePreferences(lastCapture = PHOTO_CAPTURE)
+        val vm = CameraViewModel(controller, prefs) { now }
+        bindFullCamera(controller)
+        vm.selectMode(CaptureMode.VIDEO)
+        vm.onShutterClick(audioEnabled = true)
+        controller.listener!!.onVideoStarted()
+        controller.listener!!.onVideoFinalized(null, "录像时间过短，未保存")
+
+        val state = vm.state.value
+        assertEquals(RecordingStatus.IDLE, state.recording)
+        assertEquals(0L, state.elapsedMs)
+        assertEquals("录像时间过短，未保存", state.message)
+        assertEquals(PHOTO_CAPTURE, state.lastCapture)
+        assertEquals(0, prefs.captureSaves)
+    }
+
+    @Test
+    fun recordingLocksLensModeAndSettings() {
+        bindFullCamera(controller)
+        viewModel.selectMode(CaptureMode.VIDEO)
+        viewModel.onShutterClick(audioEnabled = true)
+        controller.listener!!.onVideoStarted()
+        controller.calls.clear()
+
+        assertTrue(viewModel.state.value.controlsLocked)
+        assertFalse(viewModel.state.value.canSwitchLens)
+        assertFalse(viewModel.state.value.canSwitchMode)
+        assertFalse(viewModel.state.value.canOpenSettings)
+
+        viewModel.switchLens()
+        viewModel.selectMode(CaptureMode.PHOTO)
+        viewModel.openSettings()
+
+        assertTrue(controller.calls.isEmpty())
+        assertEquals(CaptureMode.VIDEO, viewModel.state.value.mode)
+        assertEquals(CameraLens.BACK, viewModel.state.value.lens)
+        assertFalse(viewModel.state.value.settingsVisible)
+
+        controller.listener!!.onVideoFinalized(VIDEO_CAPTURE, null)
+        assertTrue(viewModel.state.value.canSwitchLens)
+        assertTrue(viewModel.state.value.canSwitchMode)
+        assertTrue(viewModel.state.value.canOpenSettings)
+    }
+
+    @Test
+    fun pausedRecordingStillLocksControls() {
+        bindFullCamera(controller)
+        viewModel.selectMode(CaptureMode.VIDEO)
+        controller.listener!!.onVideoStarted()
+        controller.listener!!.onVideoPaused()
+        controller.calls.clear()
+
+        viewModel.switchLens()
+        viewModel.selectMode(CaptureMode.PHOTO)
+        viewModel.openSettings()
+
+        assertTrue(controller.calls.isEmpty())
+        assertEquals(RecordingStatus.PAUSED, viewModel.state.value.recording)
+    }
+
+    @Test
+    fun flashCyclesAndTorchFollowsMode() {
+        bindFullCamera(controller)
+        controller.calls.clear()
+
+        viewModel.cycleFlash()
+        assertEquals(FlashMode.AUTO, viewModel.state.value.flashMode)
+        assertEquals(listOf("setFlash:AUTO", "setTorch:false"), controller.calls)
+
+        viewModel.cycleFlash()
+        assertEquals(FlashMode.ON, viewModel.state.value.flashMode)
+        assertEquals(listOf("setFlash:AUTO", "setTorch:false", "setFlash:ON", "setTorch:false"), controller.calls)
+
+        controller.calls.clear()
+        viewModel.selectMode(CaptureMode.VIDEO)
+        assertEquals(listOf("setFlash:ON", "setTorch:true"), controller.calls)
+
+        controller.calls.clear()
+        viewModel.cycleFlash()
+        assertEquals(FlashMode.OFF, viewModel.state.value.flashMode)
+        assertEquals(listOf("setFlash:OFF", "setTorch:false"), controller.calls)
+
+        controller.calls.clear()
+        viewModel.selectMode(CaptureMode.PHOTO)
+        assertEquals(listOf("setFlash:OFF", "setTorch:false"), controller.calls)
+    }
+
+    @Test
+    fun flashIgnoredWithoutFlashUnit() {
+        bindFullCamera(controller, hasFlashUnit = false)
+        controller.calls.clear()
+
+        viewModel.cycleFlash()
+        assertEquals(FlashMode.OFF, viewModel.state.value.flashMode)
+        assertTrue(controller.calls.isEmpty())
+    }
+
+    @Test
+    fun switchLensOnlyWhenAlternativeExistsAndIdle() {
+        bindFullCamera(controller)
+        controller.calls.clear()
+
+        viewModel.switchLens()
+        assertEquals(CameraLens.FRONT, viewModel.state.value.lens)
+        assertEquals(listOf("setLens:FRONT"), controller.calls)
+        assertEquals(1f, viewModel.state.value.zoomRatio)
+
+        val onlyBackController = FakeController()
+        val vm = CameraViewModel(onlyBackController, FakePreferences()) { now }
+        bindFullCamera(onlyBackController, hasFront = false)
+        onlyBackController.calls.clear()
+        assertFalse(vm.state.value.canSwitchLens)
+        vm.switchLens()
+        assertTrue(onlyBackController.calls.isEmpty())
+        assertEquals(CameraLens.BACK, vm.state.value.lens)
+    }
+
+    @Test
+    fun cameraBoundReappliesFlashAndTorchForCurrentMode() {
+        bindFullCamera(controller)
+        viewModel.selectMode(CaptureMode.VIDEO)
+        viewModel.cycleFlash()
+        viewModel.cycleFlash()
+        assertEquals(FlashMode.ON, viewModel.state.value.flashMode)
+        controller.calls.clear()
+
+        bindFullCamera(controller, lens = CameraLens.FRONT, hasFlashUnit = true)
+
+        assertEquals(CameraLens.FRONT, viewModel.state.value.lens)
+        assertEquals(listOf("setFlash:ON", "setTorch:true"), controller.calls)
+    }
+
+    @Test
+    fun cameraUnavailableSetsErrorAndDisablesControls() {
+        controller.listener!!.onCameraUnavailable("无法打开相机：设备被占用")
+
+        val state = viewModel.state.value
+        assertFalse(state.cameraReady)
+        assertEquals("无法打开相机：设备被占用", state.cameraError)
+        assertFalse(state.canOpenSettings)
+        assertFalse(state.canSwitchLens)
+        assertFalse(state.canChangeFlash)
+    }
+
+    @Test
+    fun zoomIsClampedAndDelegated() {
+        bindFullCamera(controller)
+        controller.zoomCalls.clear()
+
+        viewModel.onZoomChange(10f)
+        assertEquals(5f, viewModel.state.value.zoomRatio)
+        assertEquals(5f, controller.zoomCalls.last())
+
+        viewModel.onZoomChange(0.1f)
+        assertEquals(0.6f, viewModel.state.value.zoomRatio)
+        assertEquals(0.6f, controller.zoomCalls.last())
+
+        viewModel.onZoomPresetClick(2f)
+        assertEquals(2f, viewModel.state.value.zoomRatio)
+        assertEquals(2f, controller.zoomCalls.last())
+
+        controller.listener!!.onZoomChanged(1.4f, 0.6f, 5f)
+        assertEquals(1.4f, viewModel.state.value.zoomRatio)
+        assertNull(viewModel.state.value.selectedPreset)
+
+        controller.listener!!.onZoomChanged(2.05f, 0.6f, 5f)
+        assertEquals(2f, viewModel.state.value.selectedPreset)
+        assertEquals(listOf(0.6f, 1f, 2f), viewModel.state.value.zoomPresets)
+        assertEquals("2.0x", viewModel.state.value.zoomLabel)
+    }
+
+    @Test
+    fun tapFocusDelegatesToController() {
+        bindFullCamera(controller)
+        viewModel.onTapFocus(120f, 340f)
+        assertEquals(listOf(120f to 340f), controller.focusCalls)
+    }
+
+    @Test
+    fun settingsUpdatePersistsAndForwardsToController() {
+        val initial = preferences.settings
+        viewModel.setPhotoQuality(PhotoQuality.STANDARD)
+        viewModel.setVideoQuality(VideoQuality.UHD_4K)
+        viewModel.setWatermarkEnabled(true)
+        viewModel.setGridEnabled(true)
+
+        val expected = CameraSettings(
+            photoQuality = PhotoQuality.STANDARD,
+            videoQuality = VideoQuality.UHD_4K,
+            watermarkEnabled = true,
+            gridEnabled = true,
+        )
+        assertEquals(expected, viewModel.state.value.settings)
+        assertEquals(expected, preferences.settings)
+        assertEquals(expected, controller.receivedSettings)
+        assertEquals(4, preferences.settingsSaves)
+        assertTrue(initial != expected)
+
+        // 相同取值不重复保存
+        viewModel.setGridEnabled(true)
+        assertEquals(4, preferences.settingsSaves)
+    }
+
+    @Test
+    fun settingsPanelOpensOnlyWhenCameraReadyAndIdle() {
+        assertFalse(viewModel.state.value.canOpenSettings)
+        viewModel.openSettings()
+        assertFalse(viewModel.state.value.settingsVisible)
+
+        bindFullCamera(controller)
+        viewModel.openSettings()
+        assertTrue(viewModel.state.value.settingsVisible)
+        viewModel.closeSettings()
+        assertFalse(viewModel.state.value.settingsVisible)
+
+        viewModel.selectMode(CaptureMode.VIDEO)
+        controller.listener!!.onVideoStarted()
+        viewModel.openSettings()
+        assertFalse(viewModel.state.value.settingsVisible)
+    }
+
+    @Test
+    fun previewTogglesOnlyWithLastCapture() {
+        viewModel.openPreview()
+        assertFalse(viewModel.state.value.previewVisible)
+
+        controller.listener!!.onPhotoSaved(PHOTO_CAPTURE)
+        viewModel.openPreview()
+        assertTrue(viewModel.state.value.previewVisible)
+        viewModel.closePreview()
+        assertFalse(viewModel.state.value.previewVisible)
+    }
+
+    @Test
+    fun missingAudioPermissionStillStartsMutedRecordingWithNotice() {
+        bindFullCamera(controller)
+        viewModel.selectMode(CaptureMode.VIDEO)
+        controller.calls.clear()
+
+        viewModel.onShutterClick(audioEnabled = false)
+
+        assertTrue("startRecording:false" in controller.calls)
+        assertEquals("未授予麦克风权限，将录制无声视频", viewModel.state.value.message)
+        viewModel.consumeMessage()
+        assertNull(viewModel.state.value.message)
+    }
+
+    @Test
+    fun controllerErrorSurfacesAsMessage() {
+        controller.listener!!.onError("当前设备不支持暂停录像")
+        assertEquals("当前设备不支持暂停录像", viewModel.state.value.message)
+    }
+}

@@ -1,0 +1,75 @@
+package com.zenkit.camera.ui
+
+import com.zenkit.camera.domain.CameraLens
+import com.zenkit.camera.domain.CameraSettings
+import com.zenkit.camera.domain.CaptureMode
+import com.zenkit.camera.domain.FlashMode
+import com.zenkit.camera.domain.LastCapture
+import com.zenkit.camera.domain.RecordingStatus
+import com.zenkit.camera.domain.RecordingTimer
+import com.zenkit.camera.domain.SecondaryAction
+import com.zenkit.camera.domain.ShutterAction
+import com.zenkit.camera.domain.ShutterPolicy
+import com.zenkit.camera.domain.ZoomPolicy
+
+/** 相机页完整界面状态；派生属性统一复用 domain 规则，界面只负责展示。 */
+data class CameraUiState(
+    val settings: CameraSettings = CameraSettings(),
+    val mode: CaptureMode = CaptureMode.PHOTO,
+    val lens: CameraLens = CameraLens.BACK,
+    val flashMode: FlashMode = FlashMode.OFF,
+    val recording: RecordingStatus = RecordingStatus.IDLE,
+    val elapsedMs: Long = 0L,
+    val photoBusy: Boolean = false,
+    val zoomRatio: Float = 1f,
+    val minZoomRatio: Float = 1f,
+    val maxZoomRatio: Float = 1f,
+    val hasFlashUnit: Boolean = false,
+    val hasFrontCamera: Boolean = false,
+    val hasBackCamera: Boolean = false,
+    val cameraReady: Boolean = false,
+    val cameraError: String? = null,
+    val lastCapture: LastCapture? = null,
+    val previewVisible: Boolean = false,
+    val settingsVisible: Boolean = false,
+    /** 一次性提示文案（Snackbar），展示后调用 consumeMessage 清除。 */
+    val message: String? = null,
+) {
+    val shutterAction: ShutterAction
+        get() = ShutterPolicy.shutterAction(mode, recording, photoBusy)
+
+    val secondaryAction: SecondaryAction
+        get() = ShutterPolicy.secondaryAction(mode, recording)
+
+    val canSwitchLens: Boolean
+        get() = cameraReady && !photoBusy &&
+            ShutterPolicy.canSwitchLens(recording, lens, hasFrontCamera, hasBackCamera)
+
+    val canSwitchMode: Boolean
+        get() = ShutterPolicy.canSwitchMode(recording)
+
+    val canOpenSettings: Boolean
+        get() = cameraReady && ShutterPolicy.canOpenSettings(recording)
+
+    val canChangeFlash: Boolean
+        get() = cameraReady && hasFlashUnit
+
+    val zoomPresets: List<Float>
+        get() = ZoomPolicy.presets(minZoomRatio, maxZoomRatio)
+
+    val selectedPreset: Float?
+        get() = ZoomPolicy.selectedPreset(zoomRatio, zoomPresets)
+
+    val zoomLabel: String
+        get() = ZoomPolicy.formatLabel(zoomRatio)
+
+    val timerText: String
+        get() = RecordingTimer.formatDuration(elapsedMs)
+
+    val isRecording: Boolean
+        get() = recording != RecordingStatus.IDLE
+
+    /** 正在录像或暂停时锁定镜头切换 / 模式切换 / 设置入口。 */
+    val controlsLocked: Boolean
+        get() = recording != RecordingStatus.IDLE
+}
