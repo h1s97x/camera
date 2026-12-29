@@ -1,6 +1,7 @@
 package com.zenkit.camera.ui
 
 import android.graphics.Bitmap
+import android.media.MediaPlayer
 import android.net.Uri
 import android.widget.VideoView
 import androidx.activity.compose.BackHandler
@@ -29,6 +30,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -64,6 +67,7 @@ import com.zenkit.camera.ui.theme.CameraShapes
 import com.zenkit.camera.ui.theme.LocalCameraPalette
 import com.zenkit.camera.ui.theme.darkCameraPalette
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.ZoneId
@@ -76,7 +80,7 @@ private sealed interface ImageLoadState {
     data object Failed : ImageLoadState
 }
 
-/** 最近一次拍摄的全屏快速预览：照片自适应显示，视频静音循环播放（点按暂停 / 继续）。固定深色背景。 */
+/** 最近一次拍摄的全屏快速预览：照片自适应显示；视频循环播放，支持点按暂停 / 继续、进度拖动与静音切换。固定深色背景。 */
 @Composable
 fun PhotoPreviewScreen(
     capture: LastCapture,
@@ -252,9 +256,48 @@ private fun PhotoContent(capture: LastCapture, previewLoader: MediaPreviewLoader
 private fun VideoContent(capture: LastCapture) {
     val haptics = rememberCameraHaptics()
     var videoView by remember { mutableStateOf<VideoView?>(null) }
+    var mediaPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
     var ready by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     var playing by remember { mutableStateOf(true) }
+    var muted by remember { mutableStateOf(false) }
+    var durationMs by remember { mutableStateOf(0) }
+    var positionMs by remember { mutableStateOf(0) }
+    // 拖动进度条期间显示拖动位置，松手后再 seek，避免进度轮询把滑块拉回去
+    var scrubMs by remember { mutableStateOf<Float?>(null) }
+
+    // 播放中周期同步当前进度；暂停 / 拖动时不覆盖滑块
+    LaunchedEffect(ready, playing, failed) {
+        if (!ready || failed) return@LaunchedEffect
+        while (true) {
+            if (playing && scrubMs == null) {
+                videoView?.let { view -> positionMs = view.currentPosition }
+            }
+            delay(150L)
+        }
+    }
+
+    val togglePlayback: () -> Unit = {
+        val view = videoView
+        if (view != null && ready && !failed) {
+            haptics.tick()
+            if (view.isPlaying) {
+                view.pause()
+                playing = false
+            } else {
+                view.start()
+                playing = true
+            }
+        }
+    }
+
+    val toggleMute: () -> Unit = {
+        val next = !muted
+        muted = next
+        val volume = if (next) 0f else 1f
+        runCatching { mediaPlayer?.setVolume(volume, volume) }
+        haptics.tick()
+    }
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         key(capture.uri) {
@@ -263,7 +306,11 @@ private fun VideoContent(capture: LastCapture) {
                     VideoView(ctx).apply {
                         setVideoURI(Uri.parse(capture.uri))
                         setOnPreparedListener { mp ->
+                            mediaPlayer = mp
                             mp.isLooping = true
+                            val volume = if (muted) 0f else 1f
+                            mp.setVolume(volume, volume)
+                            durationMs = if (mp.duration > 0) mp.duration else capture.durationMs.toInt().coerceAtLeast(0)
                             ready = true
                             playing = true
                             start()
@@ -278,6 +325,11 @@ private fun VideoContent(capture: LastCapture) {
                 onRelease = { view ->
                     runCatching { view.stopPlayback() }
                     videoView = null
+                    mediaPlayer = null
+                    ready = false
+                    failed = false
+                    scrubMs = null
+                    positionMs = 0
                 },
             )
         }
@@ -289,18 +341,7 @@ private fun VideoContent(capture: LastCapture) {
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
-                ) {
-                    val view = videoView ?: return@clickable
-                    if (!ready || failed) return@clickable
-                    haptics.tick()
-                    if (view.isPlaying) {
-                        view.pause()
-                        playing = false
-                    } else {
-                        view.start()
-                        playing = true
-                    }
-                },
+                ) { togglePlayback() },
         )
 
         when {
@@ -310,28 +351,116 @@ private fun VideoContent(capture: LastCapture) {
                 description = "视频可能已被移动或删除，可到系统相册中查看",
             )
             !ready -> CameraLoadingBlock(text = "正在准备播放…")
-            else -> AnimatedVisibility(
-                visible = !playing,
-                enter = fadeIn(CameraMotion.fastTween()) +
-                    scaleIn(initialScale = 0.8f, animationSpec = CameraMotion.BounceSpring),
-                exit = fadeOut(CameraMotion.fastTween()) +
-                    scaleOut(targetScale = 0.86f, animationSpec = CameraMotion.fastTween()),
-            ) {
-                CameraCircleButton(
-                    icon = CameraIcons.Play,
-                    contentDescription = "继续播放",
-                    onClick = {
-                        val view = videoView
-                        if (view != null) {
-                            view.start()
-                            playing = true
-                        }
+            else -> {
+                AnimatedVisibility(
+                    visible = !playing,
+                    enter = fadeIn(CameraMotion.fastTween()) +
+                        scaleIn(initialScale = 0.8f, animationSpec = CameraMotion.BounceSpring),
+                    exit = fadeOut(CameraMotion.fastTween()) +
+                        scaleOut(targetScale = 0.86f, animationSpec = CameraMotion.fastTween()),
+                ) {
+                    CameraCircleButton(
+                        icon = CameraIcons.Play,
+                        contentDescription = "继续播放",
+                        onClick = togglePlayback,
+                        size = 64.dp,
+                        iconSize = 28.dp,
+                        background = Color(0x80000000),
+                    )
+                }
+                VideoControlBar(
+                    playing = playing,
+                    muted = muted,
+                    durationMs = durationMs,
+                    positionMs = positionMs,
+                    scrubMs = scrubMs,
+                    onTogglePlay = togglePlayback,
+                    onToggleMute = toggleMute,
+                    onScrub = { target ->
+                        scrubMs = target.coerceIn(0f, durationMs.toFloat().coerceAtLeast(1f))
                     },
-                    size = 64.dp,
-                    iconSize = 28.dp,
-                    background = Color(0x80000000),
+                    onSeekFinished = {
+                        val target = scrubMs
+                        val view = videoView
+                        if (target != null && view != null) {
+                            val ms = target.toInt()
+                            runCatching { view.seekTo(ms) }
+                            positionMs = ms
+                            haptics.tick()
+                        }
+                        scrubMs = null
+                    },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 78.dp)
+                        .fillMaxWidth(),
                 )
             }
         }
+    }
+}
+
+/** 视频预览控制条：播放 / 暂停、进度滑块、已播 / 总时长、静音切换。 */
+@Composable
+private fun VideoControlBar(
+    playing: Boolean,
+    muted: Boolean,
+    durationMs: Int,
+    positionMs: Int,
+    scrubMs: Float?,
+    onTogglePlay: () -> Unit,
+    onToggleMute: () -> Unit,
+    onScrub: (Float) -> Unit,
+    onSeekFinished: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalCameraPalette.current
+    val total = durationMs.coerceAtLeast(1)
+    val shownPosition = (scrubMs ?: positionMs.toFloat()).coerceIn(0f, total.toFloat())
+    Row(
+        modifier = modifier
+            .clip(CameraShapes.Card)
+            .background(Color(0x99000000))
+            .border(1.dp, Color.White.copy(alpha = 0.12f), CameraShapes.Card)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CameraCircleButton(
+            icon = if (playing) CameraIcons.Pause else CameraIcons.Play,
+            contentDescription = if (playing) "暂停播放" else "继续播放",
+            onClick = onTogglePlay,
+            size = 38.dp,
+            iconSize = 18.dp,
+            background = Color.White.copy(alpha = 0.12f),
+        )
+        Slider(
+            value = shownPosition / total,
+            onValueChange = { fraction -> onScrub(fraction * total) },
+            onValueChangeFinished = onSeekFinished,
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 4.dp),
+            colors = SliderDefaults.colors(
+                thumbColor = Color.White,
+                activeTrackColor = palette.accent,
+                inactiveTrackColor = Color.White.copy(alpha = 0.28f),
+            ),
+        )
+        Text(
+            text = "${RecordingTimer.formatDuration(shownPosition.toLong())} / ${RecordingTimer.formatDuration(durationMs.toLong())}",
+            style = MaterialTheme.typography.labelSmall,
+            color = Color.White.copy(alpha = 0.85f),
+            maxLines = 1,
+        )
+        Spacer(Modifier.width(6.dp))
+        CameraCircleButton(
+            icon = if (muted) CameraIcons.VolumeOff else CameraIcons.VolumeOn,
+            contentDescription = if (muted) "取消静音" else "静音",
+            onClick = onToggleMute,
+            size = 38.dp,
+            iconSize = 18.dp,
+            background = Color.White.copy(alpha = 0.12f),
+        )
     }
 }

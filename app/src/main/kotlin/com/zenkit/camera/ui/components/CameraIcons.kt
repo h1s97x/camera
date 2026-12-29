@@ -212,6 +212,40 @@ object CameraIcons {
         }
     }
 
+    /** 音量开启：喇叭 + 两道声波。 */
+    val VolumeOn: ImageVector by lazy {
+        strokeIcon("VolumeOn") {
+            moveTo(4f, 9.5f)
+            lineTo(7.5f, 9.5f)
+            lineTo(12f, 5.5f)
+            lineTo(12f, 18.5f)
+            lineTo(7.5f, 14.5f)
+            lineTo(4f, 14.5f)
+            close()
+            moveTo(15.2f, 9.2f)
+            curveTo(16.6f, 10.4f, 16.6f, 13.6f, 15.2f, 14.8f)
+            moveTo(17.6f, 7f)
+            curveTo(20.2f, 9.6f, 20.2f, 14.4f, 17.6f, 17f)
+        }
+    }
+
+    /** 静音：喇叭 + 叉号。 */
+    val VolumeOff: ImageVector by lazy {
+        strokeIcon("VolumeOff") {
+            moveTo(4f, 9.5f)
+            lineTo(7.5f, 9.5f)
+            lineTo(12f, 5.5f)
+            lineTo(12f, 18.5f)
+            lineTo(7.5f, 14.5f)
+            lineTo(4f, 14.5f)
+            close()
+            moveTo(15.5f, 9.5f)
+            lineTo(20.5f, 14.5f)
+            moveTo(20.5f, 9.5f)
+            lineTo(15.5f, 14.5f)
+        }
+    }
+
     val Camera: ImageVector by lazy {
         strokeIcon("Camera") {
             moveTo(3.5f, 8.5f)

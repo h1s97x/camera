@@ -8,6 +8,7 @@ The format is based on Keep a Changelog.
 
 ### Added
 
+- 视频全屏预览支持进度条与静音切换：底部新增控制条（播放 / 暂停、可拖动进度滑块、已播 / 总时长、静音开关），播放中周期同步进度、拖动松手后跳转，暂停时保留中央继续播放键；新增音量开 / 关矢量图标。
 - 通用交互与状态组件：`CameraHaptics` / `rememberCameraHaptics` 统一 tick / select / longPress / confirm / reject 触感，`Modifier.pressBounce` 按压回弹，`CameraReveal` 错峰入场；新增 `CameraSettingCard`、`CameraHairline`、`CameraPillButton`、`CameraLoadingBlock`、`CameraEmptyBlock`、`CameraShimmerBox`。
 
 ### Fixed
