@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 冷启动窗口底色固定为相机黑场：权限页 / 取景页都在此底色上淡入，避免深色模式下白屏闪烁 -->
+    <color name="camera_window_background">#0B0B0C</color>
+</resources>

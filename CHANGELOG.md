@@ -6,6 +6,12 @@ The format is based on Keep a Changelog.
 
 ## [Unreleased]
 
+### Changed
+
+- 重建主题体系：`CameraPalette` 补齐深浅两套调色板（tonal 层次 `surfaceAlt` / `surfaceHigh`、柔和强调底 `accentSoft`、危险底 `dangerSoft`、遮罩 `scrim`、缩略图占位 / 高光、发丝线 `hairline`）并同步映射到 Material 3 `ColorScheme`；`CameraShapes` 调整为 `Pill` / `Tile 12dp` / `InnerCard 18dp` / `Card 22dp` / `Segment 14dp` / `Sheet 顶部 28dp`；字号体系对齐首批 v2 应用；`CameraTheme` 跟随系统深浅色，取景页与全屏预览固定深色相机黑场；新增动效令牌 `CameraMotion`（时长、缓动、弹簧与转场）；冷启动窗口底色统一为相机黑场 `#0B0B0C`。
+
+## [1.0.0] - 2026-12-28
+
 ### Added
 
 - Android 原生工程骨架：单 `:app` 模块 + 纯 Kotlin `domain/` 包，Kotlin 2.4.21 / AGP 9.4.1 / Gradle 9.8.2，minSdk 26 / targetSdk 36，接入 `zenkit-common` 共享设计系统与 CameraX 1.6.2。
