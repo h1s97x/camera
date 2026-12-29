@@ -39,6 +39,7 @@ class CameraUiStateTest {
         assertNull(state.remainingText)
         assertEquals("00:00", state.timerText)
         assertEquals("1.0x", state.zoomLabel)
+        assertEquals("拍照", state.shutterLabel)
     }
 
     @Test
@@ -111,6 +112,31 @@ class CameraUiStateTest {
         )
         assertEquals(ShutterAction.NONE, state.shutterAction)
         assertEquals(ShutterAction.TAKE_PHOTO, state.copy(screenFlashActive = false).shutterAction)
+        assertEquals("正在补光", state.shutterLabel)
+    }
+
+    @Test
+    fun shutterLabelFollowsActionAndPendingStates() {
+        assertEquals("取消倒计时", CameraUiState(countdownSecondsLeft = 3).shutterLabel)
+        assertEquals("正在处理照片", CameraUiState(photoBusy = true).shutterLabel)
+        assertEquals("开始录像", CameraUiState(mode = CaptureMode.VIDEO).shutterLabel)
+        assertEquals(
+            "停止录像并保存",
+            CameraUiState(mode = CaptureMode.VIDEO, recording = RecordingStatus.RECORDING).shutterLabel,
+        )
+        assertEquals(
+            "停止录像并保存",
+            CameraUiState(mode = CaptureMode.VIDEO, recording = RecordingStatus.PAUSED).shutterLabel,
+        )
+        // 倒计时 / 补光优先于快门动作，避免录像时出现歧义
+        assertEquals(
+            "取消倒计时",
+            CameraUiState(countdownSecondsLeft = 10, photoBusy = true).shutterLabel,
+        )
+        assertEquals(
+            "正在补光",
+            CameraUiState(screenFlashActive = true, photoBusy = true).shutterLabel,
+        )
     }
 
     @Test
