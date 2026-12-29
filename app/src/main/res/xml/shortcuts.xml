@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutId="photo"
+        android:shortcutLongLabel="@string/shortcut_photo_long"
+        android:shortcutShortLabel="@string/shortcut_photo_short">
+        <intent
+            android:action="com.zenkit.camera.action.PHOTO"
+            android:targetClass="com.zenkit.camera.MainActivity"
+            android:targetPackage="com.zenkit.camera" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutId="video"
+        android:shortcutLongLabel="@string/shortcut_video_long"
+        android:shortcutShortLabel="@string/shortcut_video_short">
+        <intent
+            android:action="com.zenkit.camera.action.VIDEO"
+            android:targetClass="com.zenkit.camera.MainActivity"
+            android:targetPackage="com.zenkit.camera" />
+    </shortcut>
+</shortcuts>
