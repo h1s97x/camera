@@ -96,7 +96,13 @@ class MediaOutputStore(
         val dir = cameraDir()
         if (!dir.exists() && !dir.mkdirs()) throw IOException("无法创建相机目录")
         val file = uniqueFile(dir, displayName)
-        FileOutputStream(file).use { it.write(bytes) }
+        try {
+            FileOutputStream(file).use { it.write(bytes) }
+        } catch (error: IOException) {
+            // 写入失败时清理残留的半截文件，避免在相册目录留下无法打开的孤立照片
+            file.delete()
+            throw error
+        }
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, file.name)
             put(MediaStore.MediaColumns.MIME_TYPE, PhotoNaming.PHOTO_MIME)

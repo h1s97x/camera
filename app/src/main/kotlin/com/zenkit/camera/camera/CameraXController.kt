@@ -234,7 +234,8 @@ class CameraXController(
         listener?.onPhotoBusyChanged(true)
         val settingsSnapshot = settings
         val takenAtMs = clock()
-        capture.takePicture(mainExecutor, object : ImageCapture.OnImageCapturedCallback() {
+        try {
+            capture.takePicture(mainExecutor, object : ImageCapture.OnImageCapturedCallback() {
             override fun onCaptureSuccess(image: ImageProxy) {
                 val rotation = image.imageInfo.rotationDegrees
                 val bytes = readJpegBytes(image)
@@ -289,6 +290,10 @@ class CameraXController(
                 finishPhotoFailure("拍照失败：${exception.message ?: "未知错误"}")
             }
         })
+        } catch (error: Exception) {
+            // takePicture 自身抛异常时也要复位拍照状态，避免快门一直卡在「正在处理照片」
+            finishPhotoFailure("拍照失败：${error.message ?: "未知错误"}")
+        }
     }
 
     override fun startRecording(audioEnabled: Boolean) {

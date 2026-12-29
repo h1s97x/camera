@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -395,8 +396,13 @@ private fun VideoContent(capture: LastCapture) {
                             }
                             durationMs = if (mp.duration > 0) mp.duration else capture.durationMs.toInt().coerceAtLeast(0)
                             ready = true
-                            playing = true
-                            start()
+                            // 准备完成时如果页面已退到后台（ON_STOP），不要自动开始播放，避免后台出声
+                            if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                                playing = true
+                                start()
+                            } else {
+                                playing = false
+                            }
                         }
                         setOnErrorListener { _, _, _ ->
                             failed = true
@@ -543,11 +549,11 @@ private fun VideoControlBar(
         Spacer(Modifier.width(6.dp))
         Box(
             modifier = Modifier
-                .height(38.dp)
+                .heightIn(min = 38.dp)
                 .clip(CameraShapes.Pill)
                 .background(Color.White.copy(alpha = 0.12f))
                 .clickable(role = Role.Button, onClick = onToggleSpeed)
-                .padding(horizontal = 10.dp)
+                .padding(horizontal = 10.dp, vertical = 6.dp)
                 .semantics { contentDescription = "播放倍速 ${PlaybackSpeed.label(speed)}，点击切换" },
             contentAlignment = Alignment.Center,
         ) {

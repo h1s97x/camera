@@ -11,8 +11,9 @@ class MediaPreviewLoader(context: Context) {
     private val appContext = context.applicationContext
     private val resolver = appContext.contentResolver
 
-    /** 采样解码图片，最长边不超过 [maxSize]，避免大图 OOM。 */
+    /** 采样解码图片，最长边不超过 [maxSize]（非正数视为非法请求返回 null），避免大图 OOM。 */
     fun loadBitmap(uri: Uri, maxSize: Int): Bitmap? = runCatching {
+        if (maxSize <= 0) return null
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return null
         val longest = maxOf(bounds.outWidth, bounds.outHeight)
@@ -23,8 +24,9 @@ class MediaPreviewLoader(context: Context) {
         resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
     }.getOrNull()
 
-    /** 取视频首帧作为缩略图。 */
+    /** 取视频首帧作为缩略图；[maxSize] 非正数时返回 null。 */
     fun loadVideoFrame(uri: Uri, maxSize: Int): Bitmap? = runCatching {
+        if (maxSize <= 0) return null
         val retriever = MediaMetadataRetriever()
         try {
             retriever.setDataSource(appContext, uri)
