@@ -13,6 +13,7 @@ import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -42,6 +43,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.zenkit.camera.camera.CameraXController
 import com.zenkit.camera.data.MediaPreviewLoader
 import com.zenkit.camera.domain.PermissionPolicy
+import com.zenkit.camera.ui.theme.CameraMotion
 import com.zenkit.camera.ui.theme.CameraTheme
 import com.zenkit.camera.ui.theme.LocalCameraPalette
 
@@ -136,12 +138,19 @@ private fun CameraContent(
         }
 
         val capture = state.lastCapture
-        if (state.previewVisible && capture != null) {
-            PhotoPreviewScreen(
-                capture = capture,
-                previewLoader = previewLoader,
-                onClose = viewModel::closePreview,
-            )
+        AnimatedVisibility(
+            visible = state.previewVisible && capture != null,
+            enter = CameraMotion.overlayEnter(),
+            exit = CameraMotion.overlayExit(),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            if (capture != null) {
+                PhotoPreviewScreen(
+                    capture = capture,
+                    previewLoader = previewLoader,
+                    onClose = viewModel::closePreview,
+                )
+            }
         }
 
         if (state.settingsVisible) {

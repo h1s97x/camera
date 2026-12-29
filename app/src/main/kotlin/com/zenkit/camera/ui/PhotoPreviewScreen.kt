@@ -4,8 +4,15 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.widget.VideoView
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -19,11 +26,12 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -32,11 +40,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -45,8 +54,15 @@ import com.zenkit.camera.domain.LastCapture
 import com.zenkit.camera.domain.MediaKind
 import com.zenkit.camera.domain.RecordingTimer
 import com.zenkit.camera.ui.components.CameraCircleButton
+import com.zenkit.camera.ui.components.CameraEmptyBlock
 import com.zenkit.camera.ui.components.CameraIcons
+import com.zenkit.camera.ui.components.CameraLoadingBlock
+import com.zenkit.camera.ui.components.CameraReveal
+import com.zenkit.camera.ui.components.rememberCameraHaptics
+import com.zenkit.camera.ui.theme.CameraMotion
+import com.zenkit.camera.ui.theme.CameraShapes
 import com.zenkit.camera.ui.theme.LocalCameraPalette
+import com.zenkit.camera.ui.theme.darkCameraPalette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.Instant
@@ -60,7 +76,7 @@ private sealed interface ImageLoadState {
     data object Failed : ImageLoadState
 }
 
-/** 最近一次拍摄的全屏快速预览：照片自适应显示，视频静音循环播放（点按暂停 / 继续）。 */
+/** 最近一次拍摄的全屏快速预览：照片自适应显示，视频静音循环播放（点按暂停 / 继续）。固定深色背景。 */
 @Composable
 fun PhotoPreviewScreen(
     capture: LastCapture,
@@ -68,8 +84,22 @@ fun PhotoPreviewScreen(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    CompositionLocalProvider(LocalCameraPalette provides remember { darkCameraPalette() }) {
+        PhotoPreviewContent(capture = capture, previewLoader = previewLoader, onClose = onClose, modifier = modifier)
+    }
+}
+
+@Composable
+private fun PhotoPreviewContent(
+    capture: LastCapture,
+    previewLoader: MediaPreviewLoader,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val palette = LocalCameraPalette.current
     BackHandler(onBack = onClose)
+    var entered by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { entered = true }
 
     Box(modifier = modifier.fillMaxSize().background(Color.Black)) {
         when (capture.kind) {
@@ -78,57 +108,83 @@ fun PhotoPreviewScreen(
         }
 
         // 顶部：关闭 + 文件名与时间信息
-        Row(
+        CameraReveal(
+            shown = entered,
+            delayMs = 60,
+            slide = -10,
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .fillMaxWidth()
-                .background(Brush.verticalGradient(listOf(Color(0xCC000000), Color.Transparent)))
-                .statusBarsPadding()
-                .padding(horizontal = 10.dp)
-                .padding(top = 6.dp, bottom = 20.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .fillMaxWidth(),
         ) {
-            CameraCircleButton(
-                icon = CameraIcons.Close,
-                contentDescription = "关闭预览",
-                onClick = onClose,
-                size = 40.dp,
-                iconSize = 20.dp,
-            )
-            Column(
+            Row(
                 modifier = Modifier
-                    .weight(1f)
-                    .padding(start = 10.dp),
+                    .fillMaxWidth()
+                    .background(Brush.verticalGradient(listOf(Color(0xCC000000), Color.Transparent)))
+                    .statusBarsPadding()
+                    .padding(horizontal = 10.dp)
+                    .padding(top = 6.dp, bottom = 20.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = capture.displayName,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                CameraCircleButton(
+                    icon = CameraIcons.Close,
+                    contentDescription = "关闭预览",
+                    onClick = onClose,
+                    size = 40.dp,
+                    iconSize = 20.dp,
                 )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = captureMeta(capture),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.75f),
-                )
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = 10.dp),
+                ) {
+                    Text(
+                        text = capture.displayName,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = captureMeta(capture),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.75f),
+                    )
+                }
             }
         }
 
-        // 底部：保存位置说明
-        Text(
-            text = "已保存到 DCIM/Camera · 系统相册可直接查看",
-            style = MaterialTheme.typography.bodySmall,
-            color = Color.White.copy(alpha = 0.8f),
+        // 底部：保存位置胶囊提示
+        CameraReveal(
+            shown = entered,
+            delayMs = 120,
+            slide = 14,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000))))
                 .navigationBarsPadding()
-                .padding(top = 22.dp, bottom = 18.dp),
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-        )
+                .padding(bottom = 18.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .clip(CameraShapes.Pill)
+                    .background(Color(0x80000000))
+                    .border(1.dp, Color.White.copy(alpha = 0.12f), CameraShapes.Pill)
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .background(palette.accent, CircleShape),
+                )
+                Spacer(Modifier.width(7.dp))
+                Text(
+                    text = "已保存到 DCIM/Camera · 系统相册可直接查看",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.88f),
+                )
+            }
+        }
     }
 }
 
@@ -144,7 +200,6 @@ private fun captureMeta(capture: LastCapture): String {
 
 @Composable
 private fun PhotoContent(capture: LastCapture, previewLoader: MediaPreviewLoader) {
-    val palette = LocalCameraPalette.current
     var loadState by remember(capture.uri) { mutableStateOf<ImageLoadState>(ImageLoadState.Loading) }
 
     LaunchedEffect(capture.uri) {
@@ -157,25 +212,45 @@ private fun PhotoContent(capture: LastCapture, previewLoader: MediaPreviewLoader
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         when (val state = loadState) {
-            ImageLoadState.Loading -> CircularProgressIndicator(color = palette.accent)
-            ImageLoadState.Failed -> Text(
-                text = "无法加载照片",
-                style = MaterialTheme.typography.bodyMedium,
-                color = Color.White.copy(alpha = 0.8f),
+            ImageLoadState.Loading -> CameraLoadingBlock(text = "正在加载照片…")
+            ImageLoadState.Failed -> CameraEmptyBlock(
+                icon = CameraIcons.Camera,
+                title = "无法加载照片",
+                description = "照片可能已被移动或删除，可到系统相册中查看",
             )
-            is ImageLoadState.Loaded -> Image(
-                bitmap = state.bitmap.asImageBitmap(),
-                contentDescription = capture.displayName,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize(),
-            )
+            is ImageLoadState.Loaded -> {
+                var appeared by remember(state) { mutableStateOf(false) }
+                LaunchedEffect(state) { appeared = true }
+                val alpha by animateFloatAsState(
+                    targetValue = if (appeared) 1f else 0f,
+                    animationSpec = CameraMotion.mediumTween(),
+                    label = "photoAlpha",
+                )
+                val scale by animateFloatAsState(
+                    targetValue = if (appeared) 1f else 1.03f,
+                    animationSpec = CameraMotion.enterTween(),
+                    label = "photoScale",
+                )
+                Image(
+                    bitmap = state.bitmap.asImageBitmap(),
+                    contentDescription = capture.displayName,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            this.alpha = alpha
+                            scaleX = scale
+                            scaleY = scale
+                        },
+                )
+            }
         }
     }
 }
 
 @Composable
 private fun VideoContent(capture: LastCapture) {
-    val palette = LocalCameraPalette.current
+    val haptics = rememberCameraHaptics()
     var videoView by remember { mutableStateOf<VideoView?>(null) }
     var ready by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
@@ -217,6 +292,7 @@ private fun VideoContent(capture: LastCapture) {
                 ) {
                     val view = videoView ?: return@clickable
                     if (!ready || failed) return@clickable
+                    haptics.tick()
                     if (view.isPlaying) {
                         view.pause()
                         playing = false
@@ -228,26 +304,34 @@ private fun VideoContent(capture: LastCapture) {
         )
 
         when {
-            failed -> Text(
-                text = "无法播放该视频",
-                style = MaterialTheme.typography.bodyMedium,
-                color = Color.White.copy(alpha = 0.8f),
-            )
-            !ready -> CircularProgressIndicator(color = palette.accent)
-            !playing -> CameraCircleButton(
+            failed -> CameraEmptyBlock(
                 icon = CameraIcons.Play,
-                contentDescription = "继续播放",
-                onClick = {
-                    val view = videoView
-                    if (view != null) {
-                        view.start()
-                        playing = true
-                    }
-                },
-                size = 64.dp,
-                iconSize = 28.dp,
-                background = Color(0x80000000),
+                title = "无法播放该视频",
+                description = "视频可能已被移动或删除，可到系统相册中查看",
             )
+            !ready -> CameraLoadingBlock(text = "正在准备播放…")
+            else -> AnimatedVisibility(
+                visible = !playing,
+                enter = fadeIn(CameraMotion.fastTween()) +
+                    scaleIn(initialScale = 0.8f, animationSpec = CameraMotion.BounceSpring),
+                exit = fadeOut(CameraMotion.fastTween()) +
+                    scaleOut(targetScale = 0.86f, animationSpec = CameraMotion.fastTween()),
+            ) {
+                CameraCircleButton(
+                    icon = CameraIcons.Play,
+                    contentDescription = "继续播放",
+                    onClick = {
+                        val view = videoView
+                        if (view != null) {
+                            view.start()
+                            playing = true
+                        }
+                    },
+                    size = 64.dp,
+                    iconSize = 28.dp,
+                    background = Color(0x80000000),
+                )
+            }
         }
     }
 }
