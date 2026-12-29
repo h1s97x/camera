@@ -41,8 +41,9 @@ object ZoomPolicy {
     /** 缩放倍率标签：1 位小数，≥10 倍取整，如 "1.0x" / "12x"。 */
     fun formatLabel(ratio: Float): String {
         val r = sanitize(ratio)
-        return if (r >= 10f) {
-            "${r.roundToInt()}x"
+        val rounded = r.roundToInt()
+        return if (rounded >= 10) {
+            "${rounded}x"
         } else {
             String.format(Locale.US, "%.1fx", r)
         }
