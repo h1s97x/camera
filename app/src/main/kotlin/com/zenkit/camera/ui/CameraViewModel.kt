@@ -21,6 +21,7 @@ import com.zenkit.camera.domain.SecondaryAction
 import com.zenkit.camera.domain.ShutterAction
 import com.zenkit.camera.domain.VideoQuality
 import com.zenkit.camera.domain.WatermarkFormatter
+import com.zenkit.camera.domain.WatermarkPosition
 import com.zenkit.camera.domain.ZoomPolicy
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -191,6 +192,10 @@ class CameraViewModel(
         // 输入框单行显示：粘贴进来的换行 / 制表符折成空格，并按最大长度截断
         val cleaned = title.replace(Regex("[\\r\\n\\t]"), " ").take(WatermarkFormatter.MAX_TITLE_LENGTH)
         it.copy(watermarkTitle = cleaned)
+    }
+
+    fun setWatermarkPosition(position: WatermarkPosition) = updateSettings {
+        it.copy(watermarkPosition = position)
     }
 
     fun setGridEnabled(enabled: Boolean) = updateSettings { it.copy(gridEnabled = enabled) }

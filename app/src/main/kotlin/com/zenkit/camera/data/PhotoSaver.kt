@@ -7,6 +7,7 @@ import com.zenkit.camera.domain.LastCapture
 import com.zenkit.camera.domain.PhotoNaming
 import com.zenkit.camera.domain.PhotoQuality
 import com.zenkit.camera.domain.WatermarkFormatter
+import com.zenkit.camera.domain.WatermarkPosition
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.time.ZoneId
@@ -23,6 +24,7 @@ class PhotoSaver(
         takenAtMs: Long,
         zone: ZoneId = ZoneId.systemDefault(),
         watermarkTitle: String = WatermarkFormatter.TITLE,
+        watermarkPosition: WatermarkPosition = WatermarkPosition.BOTTOM_LEFT,
     ): LastCapture {
         val decoded = BitmapFactory.decodeByteArray(
             jpegBytes,
@@ -39,6 +41,7 @@ class PhotoSaver(
             val watermarked = WatermarkPainter.apply(
                 bitmap,
                 WatermarkFormatter.format(takenAtMs, zone, watermarkTitle),
+                watermarkPosition,
             )
             if (watermarked !== bitmap) {
                 bitmap.recycle()

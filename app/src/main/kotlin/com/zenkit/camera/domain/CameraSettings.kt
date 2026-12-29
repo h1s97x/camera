@@ -9,6 +9,7 @@ data class CameraSettings(
     val videoQuality: VideoQuality = VideoQuality.FHD_1080P,
     val watermarkEnabled: Boolean = false,
     val watermarkTitle: String = WatermarkFormatter.TITLE,
+    val watermarkPosition: WatermarkPosition = WatermarkPosition.BOTTOM_LEFT,
     val gridEnabled: Boolean = false,
     val countdownSeconds: Int = 0,
 )
@@ -24,6 +25,7 @@ object SettingsCodec {
         "vq=${settings.videoQuality.name}",
         "wm=${if (settings.watermarkEnabled) 1 else 0}",
         "wt=${escape(settings.watermarkTitle)}",
+        "wp=${settings.watermarkPosition.name}",
         "grid=${if (settings.gridEnabled) 1 else 0}",
         "cd=${settings.countdownSeconds}",
     ).joinToString("|")
@@ -49,6 +51,7 @@ object SettingsCodec {
             watermarkTitle = map["wt"]?.let(::unescape)
                 ?.take(WatermarkFormatter.MAX_TITLE_LENGTH)
                 ?: defaults.watermarkTitle,
+            watermarkPosition = enumOrNull<WatermarkPosition>(map["wp"]) ?: defaults.watermarkPosition,
             gridEnabled = when (map["grid"]) {
                 "1" -> true
                 "0" -> false

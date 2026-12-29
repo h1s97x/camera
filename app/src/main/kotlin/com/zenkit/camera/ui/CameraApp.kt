@@ -189,6 +189,7 @@ private fun CameraContent(
                 onCountdown = viewModel::setCountdownSeconds,
                 onWatermark = viewModel::setWatermarkEnabled,
                 onWatermarkTitle = viewModel::setWatermarkTitle,
+                onWatermarkPosition = viewModel::setWatermarkPosition,
                 onGrid = viewModel::setGridEnabled,
                 onDismiss = viewModel::closeSettings,
             )

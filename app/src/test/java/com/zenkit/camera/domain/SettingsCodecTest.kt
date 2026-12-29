@@ -96,4 +96,15 @@ class SettingsCodecTest {
         assertTrue(decoded.watermarkEnabled)
         assertEquals(0, decoded.countdownSeconds)
     }
+
+    @Test
+    fun watermarkPositionDefaultsAndInvalidValueFallsBack() {
+        assertEquals(WatermarkPosition.BOTTOM_LEFT, CameraSettings().watermarkPosition)
+        assertEquals(WatermarkPosition.BOTTOM_LEFT, SettingsCodec.decode("v1|wm=1|wt=旅行").watermarkPosition)
+        assertEquals(WatermarkPosition.BOTTOM_LEFT, SettingsCodec.decode("v1|wp=DIAGONAL").watermarkPosition)
+        for (position in WatermarkPosition.entries) {
+            val settings = CameraSettings(watermarkPosition = position)
+            assertEquals(position, SettingsCodec.decode(SettingsCodec.encode(settings)).watermarkPosition)
+        }
+    }
 }

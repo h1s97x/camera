@@ -40,6 +40,7 @@ import com.zenkit.camera.domain.COUNTDOWN_OPTIONS
 import com.zenkit.camera.domain.PhotoQuality
 import com.zenkit.camera.domain.VideoQuality
 import com.zenkit.camera.domain.WatermarkFormatter
+import com.zenkit.camera.domain.WatermarkPosition
 import com.zenkit.camera.ui.components.CameraHairline
 import com.zenkit.camera.ui.components.CameraReveal
 import com.zenkit.camera.ui.components.CameraSectionLabel
@@ -64,6 +65,7 @@ fun SettingsSheet(
     onCountdown: (Int) -> Unit,
     onWatermark: (Boolean) -> Unit,
     onWatermarkTitle: (String) -> Unit,
+    onWatermarkPosition: (WatermarkPosition) -> Unit,
     onGrid: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -238,7 +240,7 @@ fun SettingsSheet(
                     CameraSettingCard(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp)) {
                         CameraToggleRow(
                             title = "水印",
-                            subtitle = "在照片左下角添加标题与拍摄时间，标题可自定义（仅照片）",
+                            subtitle = "在照片角落添加标题与拍摄时间，位置可选、标题可自定义（仅照片）",
                             checked = settings.watermarkEnabled,
                             onCheckedChange = onWatermark,
                         )
@@ -256,7 +258,23 @@ fun SettingsSheet(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 12.dp)
-                                    .padding(bottom = 8.dp),
+                                    .padding(bottom = 6.dp),
+                            )
+                            Text(
+                                text = "水印位置",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.muted,
+                                modifier = Modifier.padding(horizontal = 14.dp),
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            CameraSegmented(
+                                options = WatermarkPosition.entries.map { it.label },
+                                selectedIndex = WatermarkPosition.entries.indexOf(settings.watermarkPosition).coerceAtLeast(0),
+                                onSelect = { onWatermarkPosition(WatermarkPosition.entries[it]) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp)
+                                    .padding(bottom = 10.dp),
                             )
                         }
                         CameraHairline()

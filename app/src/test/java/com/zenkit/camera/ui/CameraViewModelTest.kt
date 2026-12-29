@@ -14,6 +14,7 @@ import com.zenkit.camera.domain.RecordingStatus
 import com.zenkit.camera.domain.SecondaryAction
 import com.zenkit.camera.domain.ShutterAction
 import com.zenkit.camera.domain.VideoQuality
+import com.zenkit.camera.domain.WatermarkPosition
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -525,6 +526,20 @@ class CameraViewModelTest {
         // 相同取值不重复保存
         viewModel.setGridEnabled(true)
         assertEquals(4, preferences.settingsSaves)
+    }
+
+    @Test
+    fun watermarkPositionPersistsAndForwards() {
+        assertEquals(WatermarkPosition.BOTTOM_LEFT, viewModel.state.value.settings.watermarkPosition)
+        val saves = preferences.settingsSaves
+        viewModel.setWatermarkPosition(WatermarkPosition.TOP_RIGHT)
+        assertEquals(WatermarkPosition.TOP_RIGHT, viewModel.state.value.settings.watermarkPosition)
+        assertEquals(WatermarkPosition.TOP_RIGHT, preferences.settings.watermarkPosition)
+        assertEquals(WatermarkPosition.TOP_RIGHT, controller.receivedSettings?.watermarkPosition)
+        assertEquals(saves + 1, preferences.settingsSaves)
+        // 相同取值不重复保存
+        viewModel.setWatermarkPosition(WatermarkPosition.TOP_RIGHT)
+        assertEquals(saves + 1, preferences.settingsSaves)
     }
 
     @Test

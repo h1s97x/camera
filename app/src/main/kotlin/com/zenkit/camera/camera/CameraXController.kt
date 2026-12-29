@@ -242,6 +242,7 @@ class CameraXController(
                             quality = settingsSnapshot.photoQuality,
                             watermarkEnabled = settingsSnapshot.watermarkEnabled,
                             watermarkTitle = settingsSnapshot.watermarkTitle,
+                            watermarkPosition = settingsSnapshot.watermarkPosition,
                             takenAtMs = takenAtMs,
                         )
                     }
