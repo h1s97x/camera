@@ -24,15 +24,15 @@ class MediaOutputStore(
     private val resolver = context.applicationContext.contentResolver
 
     fun saveImage(jpegBytes: ByteArray, displayName: String, takenAtMs: Long): LastCapture {
-        val uri = if (sdkInt >= Build.VERSION_CODES.Q) {
-            saveImageScoped(jpegBytes, displayName, takenAtMs)
+        val saved = if (sdkInt >= Build.VERSION_CODES.Q) {
+            SavedImage(saveImageScoped(jpegBytes, displayName, takenAtMs), displayName)
         } else {
             saveImageLegacy(jpegBytes, displayName, takenAtMs)
         }
         return LastCapture(
-            uri = uri.toString(),
+            uri = saved.uri.toString(),
             kind = MediaKind.PHOTO,
-            displayName = displayName,
+            displayName = saved.displayName,
             createdAtMs = takenAtMs,
         )
     }
@@ -58,6 +58,7 @@ class MediaOutputStore(
                 val dir = cameraDir()
                 dir.mkdirs()
                 val target = uniqueFile(dir, displayName)
+                put(MediaStore.MediaColumns.DISPLAY_NAME, target.name)
                 put(MediaStore.MediaColumns.DATA, target.absolutePath)
             }
         }
@@ -88,7 +89,7 @@ class MediaOutputStore(
     }
 
     @Suppress("DEPRECATION")
-    private fun saveImageLegacy(bytes: ByteArray, displayName: String, takenAtMs: Long): android.net.Uri {
+    private fun saveImageLegacy(bytes: ByteArray, displayName: String, takenAtMs: Long): SavedImage {
         val dir = cameraDir()
         if (!dir.exists() && !dir.mkdirs()) throw IOException("无法创建相机目录")
         val file = uniqueFile(dir, displayName)
@@ -104,7 +105,8 @@ class MediaOutputStore(
             file.delete()
             throw IOException("无法写入系统相册")
         }
-        return uri
+        // 旧系统同名冲突时会追加 _1 等后缀，返回实际落盘文件名，避免最近拍摄展示的文件名与相册不一致
+        return SavedImage(uri, file.name)
     }
 
     @Suppress("DEPRECATION")
@@ -112,6 +114,8 @@ class MediaOutputStore(
         Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM),
         "Camera",
     )
+
+    private data class SavedImage(val uri: android.net.Uri, val displayName: String)
 
     private fun uniqueFile(dir: File, displayName: String): File {
         val base = displayName.substringBeforeLast('.', displayName)
