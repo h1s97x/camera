@@ -49,4 +49,21 @@ class RecordingStoragePolicyTest {
             RecordingStoragePolicy.remainingRecordableMs(Long.MAX_VALUE, VideoQuality.HD_720P),
         )
     }
+
+    @Test
+    fun remainingTimePerQualityMatchesBitrate() {
+        val mb = 1024L * 1024L
+        assertEquals(100_000L, RecordingStoragePolicy.remainingRecordableMs(100 * mb, VideoQuality.HD_720P))
+        assertEquals(100_000L, RecordingStoragePolicy.remainingRecordableMs(200 * mb, VideoQuality.FHD_1080P))
+        assertEquals(100_000L, RecordingStoragePolicy.remainingRecordableMs(600 * mb, VideoQuality.UHD_4K))
+        assertEquals(0L, RecordingStoragePolicy.remainingRecordableMs(mb - 1, VideoQuality.UHD_4K))
+    }
+
+    @Test
+    fun shortageMessagesForEveryQualityMentionRequiredSpace() {
+        assertTrue("720P" in RecordingStoragePolicy.shortageMessage(VideoQuality.HD_720P))
+        assertTrue("100 MB" in RecordingStoragePolicy.shortageMessage(VideoQuality.HD_720P))
+        assertTrue("1080P" in RecordingStoragePolicy.shortageMessage(VideoQuality.FHD_1080P))
+        assertTrue("200 MB" in RecordingStoragePolicy.shortageMessage(VideoQuality.FHD_1080P))
+    }
 }

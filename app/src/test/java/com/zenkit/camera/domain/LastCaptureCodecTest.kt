@@ -42,4 +42,20 @@ class LastCaptureCodecTest {
         val decoded = LastCaptureCodec.decode("v1\nuri\nVIDEO\nclip.mp4\n100\n-5")
         assertEquals(0L, decoded?.durationMs)
     }
+
+    @Test
+    fun rejectsExtraLinesAndUnknownKindCase() {
+        assertNull(LastCaptureCodec.decode("v1\nuri\nPHOTO\nname\n1\n0\nextra"))
+        assertNull(LastCaptureCodec.decode("v1\nuri\nphoto\nname\n1\n0"))
+        assertNull(LastCaptureCodec.decode("v1\nuri\nVIDEO\nname\n1\nabc"))
+        assertNull(LastCaptureCodec.decode("v1\n   \nPHOTO\nname\n1\n0"))
+    }
+
+    @Test
+    fun blankDisplayNameIsAcceptedButDurationKeepsNonNegative() {
+        val decoded = LastCaptureCodec.decode("v1\ncontent://x\nVIDEO\n\n42\n7")
+        assertEquals("", decoded?.displayName)
+        assertEquals(42L, decoded?.createdAtMs)
+        assertEquals(7L, decoded?.durationMs)
+    }
 }

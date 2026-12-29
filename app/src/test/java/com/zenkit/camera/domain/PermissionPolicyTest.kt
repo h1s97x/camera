@@ -73,4 +73,22 @@ class PermissionPolicyTest {
         assertFalse(PermissionPolicy.isPermanentlyDenied(hasAccess = true, everRequested = true, canShowRationale = false))
         assertFalse(PermissionPolicy.isPermanentlyDenied(hasAccess = true, everRequested = false, canShowRationale = false))
     }
+
+    @Test
+    fun sdkBoundaryBetween28And29() {
+        val storage = PermissionPolicy.WRITE_EXTERNAL_STORAGE
+        assertTrue(storage in PermissionPolicy.requested(28))
+        assertTrue(storage !in PermissionPolicy.requested(29))
+        assertTrue(storage in PermissionPolicy.required(28))
+        assertTrue(storage !in PermissionPolicy.required(29))
+        assertFalse(PermissionPolicy.hasCameraAccess(28, setOf(PermissionPolicy.CAMERA)))
+        assertTrue(PermissionPolicy.hasCameraAccess(29, setOf(PermissionPolicy.CAMERA)))
+    }
+
+    @Test
+    fun audioOnlyGrantDoesNotGiveCameraAccess() {
+        assertFalse(PermissionPolicy.hasCameraAccess(34, setOf(PermissionPolicy.RECORD_AUDIO)))
+        assertFalse(PermissionPolicy.hasCameraAccess(34, emptySet()))
+        assertFalse(PermissionPolicy.canRecordAudio(emptySet()))
+    }
 }

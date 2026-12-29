@@ -53,4 +53,47 @@ class SettingsCodecTest {
             assertTrue(quality.jpegQuality in 1..100)
         }
     }
+
+    @Test
+    fun escapesPercentAndPipeInTitle() {
+        val settings = CameraSettings(watermarkTitle = "100%|%7C%25")
+        val encoded = SettingsCodec.encode(settings)
+        assertTrue("%25" in encoded)
+        assertEquals(settings, SettingsCodec.decode(encoded))
+        assertEquals("A|B%", SettingsCodec.decode("v1|wt=A%7CB%25").watermarkTitle)
+    }
+
+    @Test
+    fun overlongStoredTitleIsTruncatedOnDecode() {
+        val decoded = SettingsCodec.decode("v1|wt=${"字".repeat(30)}")
+        assertEquals(WatermarkFormatter.MAX_TITLE_LENGTH, decoded.watermarkTitle.length)
+        assertEquals("字".repeat(WatermarkFormatter.MAX_TITLE_LENGTH), decoded.watermarkTitle)
+    }
+
+    @Test
+    fun countdownOnlyAcceptsKnownOptions() {
+        assertEquals(0, SettingsCodec.decode("v1|cd=0").countdownSeconds)
+        assertEquals(3, SettingsCodec.decode("v1|cd=3").countdownSeconds)
+        assertEquals(10, SettingsCodec.decode("v1|cd=10").countdownSeconds)
+        assertEquals(0, SettingsCodec.decode("v1|cd=-1").countdownSeconds)
+        assertEquals(0, SettingsCodec.decode("v1|cd=999").countdownSeconds)
+        assertEquals(0, SettingsCodec.decode("v1|cd=abc").countdownSeconds)
+    }
+
+    @Test
+    fun booleanTokensRequireExactZeroOrOne() {
+        val decoded = SettingsCodec.decode("v1|wm=2|grid=TRUE")
+        assertTrue(!decoded.watermarkEnabled)
+        assertTrue(!decoded.gridEnabled)
+        assertEquals(CameraSettings(), decoded)
+    }
+
+    @Test
+    fun malformedTokensAreIgnoredWithoutCrashing() {
+        val decoded = SettingsCodec.decode("v1|=bad|noeq|pq=|vq=FHD_1080P|wm=1|grid=0|cd=")
+        assertEquals(VideoQuality.FHD_1080P, decoded.videoQuality)
+        assertEquals(CameraSettings().photoQuality, decoded.photoQuality)
+        assertTrue(decoded.watermarkEnabled)
+        assertEquals(0, decoded.countdownSeconds)
+    }
 }

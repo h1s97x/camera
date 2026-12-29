@@ -65,4 +65,28 @@ class RecordingTimerTest {
         assertEquals("1:02:03", RecordingTimer.formatDuration(3_723_000L))
         assertEquals("00:00", RecordingTimer.formatDuration(-5L))
     }
+
+    @Test
+    fun startResetsAccumulatedTime() {
+        val paused = RecordingTimer().start(0L).pause(5000L)
+        val restarted = paused.start(9000L)
+        assertEquals(RecordingStatus.RECORDING, restarted.status)
+        assertEquals(0L, restarted.elapsed(9000L))
+        assertEquals(1500L, restarted.elapsed(10500L))
+    }
+
+    @Test
+    fun pauseAndResumeOnIdleOrPausedStatesAreNoOps() {
+        val idle = RecordingTimer()
+        assertEquals(idle, idle.pause(1000L))
+        assertEquals(idle, idle.resume(1000L))
+        assertEquals(RecordingTimer(), idle.start(1000L).stop())
+    }
+
+    @Test
+    fun formatsLongDurations() {
+        assertEquals("99:59:59", RecordingTimer.formatDuration((99L * 3600L + 59L * 60L + 59L) * 1000L))
+        assertEquals("10:00:00", RecordingTimer.formatDuration(10L * 3600L * 1000L))
+        assertEquals("00:01", RecordingTimer.formatDuration(1_999L))
+    }
 }

@@ -36,4 +36,25 @@ class WatermarkFormatterTest {
         val long = "一".repeat(30)
         assertEquals(WatermarkFormatter.MAX_TITLE_LENGTH, WatermarkFormatter.sanitizeTitle(long).length)
     }
+
+    @Test
+    fun sanitizeTitleCollapsesControlCharsAndTrims() {
+        assertEquals("相机", WatermarkFormatter.sanitizeTitle(" \t\n "))
+        assertEquals("A B C", WatermarkFormatter.sanitizeTitle("A\tB\nC"))
+        assertEquals("一二三四五六七八九十甲乙", WatermarkFormatter.sanitizeTitle("一二三四五六七八九十甲乙丙"))
+        assertEquals("相机", WatermarkFormatter.sanitizeTitle(null))
+    }
+
+    @Test
+    fun sanitizeTitleTrimsAfterTruncation() {
+        assertEquals("一二三四五六七八九十甲乙", WatermarkFormatter.sanitizeTitle("  一二三四五六七八九十甲乙  "))
+        assertEquals("一二三四五六七八九十甲", WatermarkFormatter.sanitizeTitle("一二三四五六七八九十甲 乙"))
+    }
+
+    @Test
+    fun customTitleIsUsedInFormattedText() {
+        val text = WatermarkFormatter.format(0L, shanghai, " 旅行 ")
+        assertEquals("旅行", text.title)
+        assertEquals(WatermarkFormatter.format(0L, shanghai).datetime, text.datetime)
+    }
 }

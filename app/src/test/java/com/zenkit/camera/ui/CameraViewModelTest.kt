@@ -707,4 +707,145 @@ class CameraViewModelTest {
         controller.listener!!.onError("当前设备不支持暂停录像")
         assertEquals("当前设备不支持暂停录像", viewModel.state.value.message)
     }
+
+    @Test
+    fun countdownCancelledBySettingsPreviewAndCameraUnavailable() {
+        val prefs = FakePreferences(settings = CameraSettings(countdownSeconds = 3), lastCapture = PHOTO_CAPTURE)
+        val vm = CameraViewModel(controller, prefs) { now }
+        bindFullCamera(controller)
+        controller.calls.clear()
+
+        vm.onShutterClick(audioEnabled = true)
+        assertTrue(vm.state.value.isCountingDown)
+        vm.openSettings()
+        assertFalse(vm.state.value.isCountingDown)
+        assertTrue(vm.state.value.settingsVisible)
+        now = 20_000L
+        vm.tick()
+        assertTrue(controller.calls.isEmpty())
+
+        now = 30_000L
+        vm.onShutterClick(audioEnabled = true)
+        assertTrue(vm.state.value.isCountingDown)
+        vm.openPreview()
+        assertFalse(vm.state.value.isCountingDown)
+        assertTrue(vm.state.value.previewVisible)
+        now = 50_000L
+        vm.tick()
+        assertTrue(controller.calls.isEmpty())
+
+        now = 60_000L
+        vm.onShutterClick(audioEnabled = true)
+        assertTrue(vm.state.value.isCountingDown)
+        controller.listener!!.onCameraUnavailable("无法打开相机")
+        assertFalse(vm.state.value.isCountingDown)
+        now = 80_000L
+        vm.tick()
+        assertTrue(controller.calls.isEmpty())
+    }
+
+    @Test
+    fun cancelCountdownOnIdleIsSafeAndTickWhenIdleDoesNothing() {
+        bindFullCamera(controller)
+        val before = viewModel.state.value
+        viewModel.cancelCountdown()
+        now = 99_999L
+        viewModel.tick()
+        assertEquals(before, viewModel.state.value)
+    }
+
+    @Test
+    fun watermarkTitleStripsControlChars() {
+        viewModel.setWatermarkTitle("旅行\n拍摄\t2026")
+        assertEquals("旅行 拍摄 2026", viewModel.state.value.settings.watermarkTitle)
+        assertEquals("旅行 拍摄 2026", preferences.settings.watermarkTitle)
+        assertEquals("旅行 拍摄 2026", controller.receivedSettings?.watermarkTitle)
+    }
+
+    @Test
+    fun countdownSettingPersistsAndForwardsOnlyValidValues() {
+        viewModel.setCountdownSeconds(10)
+        assertEquals(10, viewModel.state.value.settings.countdownSeconds)
+        assertEquals(10, preferences.settings.countdownSeconds)
+        assertEquals(10, controller.receivedSettings?.countdownSeconds)
+        assertEquals(1, preferences.settingsSaves)
+
+        viewModel.setCountdownSeconds(5)
+        assertEquals(10, viewModel.state.value.settings.countdownSeconds)
+        assertEquals(1, preferences.settingsSaves)
+    }
+
+    @Test
+    fun remainingTimeUpdatesAsFreeSpaceChangesDuringRecording() {
+        val mb = 1024L * 1024L
+        var free = 400L * mb
+        val vm = CameraViewModel(controller, FakePreferences(), availableBytes = { free }) { now }
+        bindFullCamera(controller)
+        vm.selectMode(CaptureMode.VIDEO)
+        vm.onShutterClick(audioEnabled = true)
+        controller.listener!!.onVideoStarted()
+        assertEquals(200_000L, vm.state.value.remainingMs)
+
+        free = 200L * mb
+        now = 2_000L
+        vm.tick()
+        assertEquals(100_000L, vm.state.value.remainingMs)
+        assertEquals("剩余 01:40", vm.state.value.remainingText)
+
+        free = 0L
+        now = 3_000L
+        vm.tick()
+        assertEquals(0L, vm.state.value.remainingMs)
+        assertEquals("剩余 00:00", vm.state.value.remainingText)
+    }
+
+    @Test
+    fun cameraErrorClearsAfterSuccessfulBind() {
+        controller.listener!!.onCameraUnavailable("无法打开相机：设备被占用")
+        assertFalse(viewModel.state.value.cameraReady)
+        assertNotNull(viewModel.state.value.cameraError)
+
+        bindFullCamera(controller)
+        val state = viewModel.state.value
+        assertTrue(state.cameraReady)
+        assertNull(state.cameraError)
+    }
+
+    @Test
+    fun videoFinalizedWithCaptureAndWarningShowsWarning() {
+        bindFullCamera(controller)
+        viewModel.selectMode(CaptureMode.VIDEO)
+        controller.listener!!.onVideoStarted()
+        controller.listener!!.onVideoFinalized(VIDEO_CAPTURE, "录像被系统中断，已保存的部分可能不完整")
+
+        val state = viewModel.state.value
+        assertEquals(RecordingStatus.IDLE, state.recording)
+        assertEquals(VIDEO_CAPTURE, state.lastCapture)
+        assertEquals("录像被系统中断，已保存的部分可能不完整", state.message)
+        assertEquals(1, preferences.captureSaves)
+    }
+
+    @Test
+    fun countdownResumesCorrectlyAfterPauseStyleElapsedJumps() {
+        val prefs = FakePreferences(settings = CameraSettings(countdownSeconds = 10))
+        val vm = CameraViewModel(controller, prefs) { now }
+        bindFullCamera(controller)
+        controller.calls.clear()
+        vm.onShutterClick(audioEnabled = true)
+        assertEquals(10, vm.state.value.countdownSecondsLeft)
+
+        now += 5_000L
+        vm.tick()
+        assertEquals(5, vm.state.value.countdownSecondsLeft)
+
+        now += 4_001L
+        vm.tick()
+        assertEquals(1, vm.state.value.countdownSecondsLeft)
+        assertTrue(controller.calls.isEmpty())
+
+        now += 1_000L
+        vm.tick()
+        assertFalse(vm.state.value.isCountingDown)
+        assertEquals(listOf("takePhoto"), controller.calls)
+    }
 }

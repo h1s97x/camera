@@ -90,4 +90,29 @@ class ShutterPolicyTest {
         assertEquals(CameraLens.FRONT, CameraLens.BACK.toggled())
         assertEquals(CameraLens.BACK, CameraLens.FRONT.toggled())
     }
+
+    @Test
+    fun videoShutterIgnoresPhotoBusyFlag() {
+        assertEquals(
+            ShutterAction.START_VIDEO,
+            ShutterPolicy.shutterAction(CaptureMode.VIDEO, RecordingStatus.IDLE, photoBusy = true),
+        )
+        assertEquals(
+            ShutterAction.STOP_VIDEO,
+            ShutterPolicy.shutterAction(CaptureMode.VIDEO, RecordingStatus.PAUSED, photoBusy = true),
+        )
+    }
+
+    @Test
+    fun lensSwitchFromFrontRequiresBackCamera() {
+        assertTrue(ShutterPolicy.canSwitchLens(RecordingStatus.IDLE, CameraLens.FRONT, hasFront = true, hasBack = true))
+        assertFalse(ShutterPolicy.canSwitchLens(RecordingStatus.IDLE, CameraLens.FRONT, hasFront = true, hasBack = false))
+        assertFalse(ShutterPolicy.canSwitchLens(RecordingStatus.PAUSED, CameraLens.FRONT, hasFront = true, hasBack = true))
+    }
+
+    @Test
+    fun settingsLockedWhilePaused() {
+        assertFalse(ShutterPolicy.canOpenSettings(RecordingStatus.PAUSED))
+        assertFalse(ShutterPolicy.canSwitchMode(RecordingStatus.PAUSED))
+    }
 }
