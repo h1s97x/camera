@@ -32,7 +32,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        handleLaunchIntent(intent)
+        // 仅首次创建时应用快捷方式模式；配置变化 / 状态恢复重建时保留用户当前模式
+        handleLaunchIntent(intent, restoring = savedInstanceState != null)
         val previewLoader = container.previewLoader
         setContent {
             CameraApp(
@@ -46,12 +47,12 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        handleLaunchIntent(intent)
+        handleLaunchIntent(intent, restoring = false)
     }
 
     /** 桌面长按快捷方式（拍照 / 录像）启动时直接切到对应模式。 */
-    private fun handleLaunchIntent(intent: Intent?) {
-        val mode = LaunchAction.modeFor(intent?.action) ?: return
+    private fun handleLaunchIntent(intent: Intent?, restoring: Boolean) {
+        val mode = LaunchAction.modeForLaunch(intent?.action, restoring) ?: return
         viewModel.selectMode(mode)
     }
 }

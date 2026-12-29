@@ -12,4 +12,11 @@ object LaunchAction {
         ACTION_VIDEO -> CaptureMode.VIDEO
         else -> null
     }
+
+    /**
+     * 解析界面启动时应应用的拍摄模式。Activity 因配置变化 / 进程恢复重建时（[restoring] 为 true）忽略启动 action，
+     * 避免把用户在快捷方式启动后自行切换的模式又改回快捷方式对应的模式。
+     */
+    fun modeForLaunch(action: String?, restoring: Boolean): CaptureMode? =
+        if (restoring) null else modeFor(action)
 }
