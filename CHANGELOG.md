@@ -12,12 +12,21 @@ The format is based on Keep a Changelog.
 - 视频全屏预览支持进度条与静音切换：底部新增控制条（播放 / 暂停、可拖动进度滑块、已播 / 总时长、静音开关），播放中周期同步进度、拖动松手后跳转，暂停时保留中央继续播放键；新增音量开 / 关矢量图标。
 - 通用交互与状态组件：`CameraHaptics` / `rememberCameraHaptics` 统一 tick / select / longPress / confirm / reject 触感，`Modifier.pressBounce` 按压回弹，`CameraReveal` 错峰入场；新增 `CameraSettingCard`、`CameraHairline`、`CameraPillButton`、`CameraLoadingBlock`、`CameraEmptyBlock`、`CameraShimmerBox`。
 
+- 自定义水印标题：设置面板水印开关下新增标题输入框（最多 12 字，留空回退默认「相机」），`CameraSettings` 新增 `watermarkTitle` 并容错编解码（字段缺失回退默认、`%` 与 `|` 转义），`WatermarkFormatter` 新增 `sanitizeTitle` 与自定义标题重载，`PhotoSaver` / `CameraXController` 透传标题；新增 / 更新多个单测。
+- 倒计时拍照：设置里可选关闭 / 3 秒 / 10 秒，快门后取景中央显示倒计时数字，倒计时中再按快门、切换模式或镜头即取消；`CameraSettings` 新增 `COUNTDOWN_OPTIONS` 与 `countdownSeconds` 编解码校验。
+- 录像剩余时间：按录像画质估算码率（720P≈1 MB/s、1080P≈2 MB/s、4K≈6 MB/s）与可用空间计算剩余可录时长（上限 99:59:59），录制胶囊在计时旁显示「剩余 xx:xx」；`RecordingStoragePolicy` 新增 `remainingRecordableMs` 与对应单测。
+- 桌面长按快捷方式：`res/xml/shortcuts.xml` 提供「拍照」「录像」两项静态快捷方式，`MainActivity` 改为 `singleTop` 并通过 `LaunchAction` 在启动 / 复用时切到对应模式。
+- 主题图标单色层：新增 `drawable/ic_launcher_monochrome.xml` 与 `mipmap-anydpi-v33` 自适应图标，接入 API 33+ `<monochrome>` 图层，v26 基础图标不变。
+
 ### Fixed
 
 - 录像中按返回键不再直接退出：改为弹出「结束录制并保存？」确认框（录制中或暂停中均触发，可选「结束并保存」或「继续录制」），录像结束后确认框自动收起；新增 `CameraViewModel.stopRecording()`，仅在录制 / 暂停态生效，空闲时忽略，新增 1 个单测。
 - 权限被永久拒绝后仍可前往系统设置：记录是否曾发起过权限申请，并结合 `shouldShowRequestPermissionRationale` 判定永久拒绝；永久拒绝时主按钮直接变为「前往系统设置开启权限」并跳转应用详情页，不再重复弹窗无效的授权申请（`PermissionPolicy.required` / `isPermanentlyDenied`，新增 2 个单测）。
 
 ### Changed
+- 移除传递依赖带入的 `ACCESS_NETWORK_STATE` 权限：在清单中用 `tools:node="remove"` 移除（由 `camera-video` 传递依赖的 `media3-common` 声明），应用不申请任何网络相关权限。
+- 变焦快捷档位补充 5x：`ZoomPolicy.presets` 在最大变焦 ≥5x 时在 2x 之后追加 5x 档位，并更新单测。
+
 
 - 水印默认标题由「ZenKit 相机」改为「相机」：`WatermarkFormatter.TITLE` 与设置面板水印说明同步去掉品牌前缀，单测断言同步更新。
 - 取景画幅与成片一致：预览容器改为按成片比例居中显示（照片 3:4、视频 9:16，切换模式时平滑过渡），并通过 CameraX `ViewPort` 让预览、拍照与录像共享同一裁剪区域，不再因全屏 `FILL_CENTER` 裁切导致取景与成片视野不一致；设备不接受该画幅时自动退回默认绑定；`CameraController` 新增 `setCaptureMode`，新增 1 个单测。
