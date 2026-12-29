@@ -28,6 +28,7 @@ The format is based on Keep a Changelog.
 
 ### Fixed
 
+- Snackbar 提示一闪而过几乎不可见：原先在 `showSnackbar` 前就清除 `state.message`，状态变化使 `LaunchedEffect` 以 null 重启并取消正在展示的提示；改为展示结束后再调用 `consumeMessage()`，保存成功、无声录像提示、录像错误与空间不足拦截等反馈可正常停留数秒。
 - 视频预览退到后台或锁屏后可能继续出声：`PhotoPreviewScreen` 视频内容监听生命周期 `ON_STOP`，播放中自动暂停并同步暂停态（返回后显示继续播放键，不自动恢复）；同时暂停态不再空转进度轮询。
 - 相机短暂不可用时录制中无法停止录像：`CameraUiState` 新增 `canPressShutter`，停止录像动作在相机未就绪时仍可按下快门，确保能结束并保存当前录像；`ShutterButton` 改用该属性，新增 1 个 UiState 单测。
 - 控制器释放后迟到的拍照回调可能触发异常或回调已销毁界面：`CameraXController` 增加 `released` 标记与重复 `release()` 保护，释放后忽略 `attach` / `retry` / `takePhoto` 与拍照回调，并捕获 IO 线程池已关闭时的 `RejectedExecutionException`。
