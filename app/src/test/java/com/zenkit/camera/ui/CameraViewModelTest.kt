@@ -29,6 +29,7 @@ private class FakeController : CameraController {
     val zoomCalls = mutableListOf<Float>()
     val focusCalls = mutableListOf<Pair<Float, Float>>()
     var receivedSettings: CameraSettings? = null
+    var released = false
 
     override fun updateSettings(settings: CameraSettings) {
         receivedSettings = settings
@@ -77,6 +78,10 @@ private class FakeController : CameraController {
 
     override fun stopRecording() {
         calls += "stopRecording"
+    }
+
+    override fun release() {
+        released = true
     }
 }
 
@@ -952,6 +957,18 @@ class CameraViewModelTest {
         vm.tick()
         assertFalse(vm.state.value.screenFlashActive)
         assertEquals(listOf("takePhoto"), controller.calls)
+    }
+
+    @Test
+    fun viewModelExposesControllerAndReleasesItOnCleared() {
+        val vm = CameraViewModel(controller, preferences) { now }
+        assertTrue(vm.controller === controller)
+        assertFalse(controller.released)
+
+        val onCleared = CameraViewModel::class.java.getDeclaredMethod("onCleared")
+        onCleared.isAccessible = true
+        onCleared.invoke(vm)
+        assertTrue(controller.released)
     }
 
     @Test
