@@ -1,5 +1,6 @@
 package com.zenkit.camera.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
@@ -39,6 +40,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -168,6 +170,13 @@ private fun CameraScreenContent(
     var lastCaptureBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     var lastCaptureLoading by remember { mutableStateOf(false) }
     var lastCaptureFailed by remember { mutableStateOf(false) }
+
+    // 录像中（含暂停）按返回键不直接退出，先确认是否结束并保存当前视频；录像结束后自动收起确认框
+    var showExitConfirm by remember { mutableStateOf(false) }
+    BackHandler(enabled = state.isRecording) { showExitConfirm = true }
+    LaunchedEffect(state.isRecording) {
+        if (!state.isRecording) showExitConfirm = false
+    }
 
     // 镜头切换：图标累计旋转 180°，而不是瞬间跳变
     var lensTurn by remember { mutableFloatStateOf(if (state.lens == CameraLens.FRONT) 180f else 0f) }
@@ -487,6 +496,47 @@ private fun CameraScreenContent(
                     height = 44.dp,
                 )
             }
+        }
+
+        // 录像中按返回键的退出确认
+        if (showExitConfirm) {
+            AlertDialog(
+                onDismissRequest = { showExitConfirm = false },
+                containerColor = palette.surfaceHigh,
+                shape = CameraShapes.Card,
+                title = {
+                    Text(
+                        text = "结束录制并保存？",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = palette.text,
+                    )
+                },
+                text = {
+                    Text(
+                        text = "退出应用会停止当前录像。是否结束并保存这段视频？",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = palette.muted,
+                    )
+                },
+                confirmButton = {
+                    CameraPillButton(
+                        text = "结束并保存",
+                        onClick = {
+                            showExitConfirm = false
+                            viewModel.stopRecording()
+                        },
+                        height = 44.dp,
+                    )
+                },
+                dismissButton = {
+                    CameraPillButton(
+                        text = "继续录制",
+                        primary = false,
+                        onClick = { showExitConfirm = false },
+                        height = 44.dp,
+                    )
+                },
+            )
         }
     }
 }

@@ -87,9 +87,15 @@ class CameraViewModel(
                 if (!audioEnabled) postMessage("未授予麦克风权限，将录制无声视频")
                 controller.startRecording(audioEnabled)
             }
-            ShutterAction.STOP_VIDEO -> controller.stopRecording()
+            ShutterAction.STOP_VIDEO -> stopRecording()
             ShutterAction.NONE -> Unit
         }
+    }
+
+    /** 结束当前录像并保存（录制中或暂停中均可）；空闲时忽略，避免退出确认等入口误触发。 */
+    fun stopRecording() {
+        if (_state.value.shutterAction != ShutterAction.STOP_VIDEO) return
+        controller.stopRecording()
     }
 
     /** 录像中左侧辅助键：暂停 / 继续。 */

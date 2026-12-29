@@ -273,6 +273,30 @@ class CameraViewModelTest {
     }
 
     @Test
+    fun stopRecordingHelperOnlyStopsWhileRecordingOrPaused() {
+        bindFullCamera(controller)
+        controller.calls.clear()
+
+        // 空闲拍照态：忽略
+        viewModel.stopRecording()
+        assertFalse("stopRecording" in controller.calls)
+
+        // 录像中：停止
+        viewModel.selectMode(CaptureMode.VIDEO)
+        viewModel.onShutterClick(audioEnabled = true)
+        controller.listener!!.onVideoStarted()
+        controller.calls.clear()
+        viewModel.stopRecording()
+        assertEquals(listOf("stopRecording"), controller.calls)
+
+        // 暂停中：同样可以结束保存
+        controller.listener!!.onVideoPaused()
+        controller.calls.clear()
+        viewModel.stopRecording()
+        assertEquals(listOf("stopRecording"), controller.calls)
+    }
+
+    @Test
     fun videoFinalizedWithErrorShowsMessageAndKeepsLastCapture() {
         val prefs = FakePreferences(lastCapture = PHOTO_CAPTURE)
         val vm = CameraViewModel(controller, prefs) { now }

@@ -12,6 +12,7 @@ The format is based on Keep a Changelog.
 
 ### Fixed
 
+- 录像中按返回键不再直接退出：改为弹出「结束录制并保存？」确认框（录制中或暂停中均触发，可选「结束并保存」或「继续录制」），录像结束后确认框自动收起；新增 `CameraViewModel.stopRecording()`，仅在录制 / 暂停态生效，空闲时忽略，新增 1 个单测。
 - 权限被永久拒绝后仍可前往系统设置：记录是否曾发起过权限申请，并结合 `shouldShowRequestPermissionRationale` 判定永久拒绝；永久拒绝时主按钮直接变为「前往系统设置开启权限」并跳转应用详情页，不再重复弹窗无效的授权申请（`PermissionPolicy.required` / `isPermanentlyDenied`，新增 2 个单测）。
 
 ### Changed
