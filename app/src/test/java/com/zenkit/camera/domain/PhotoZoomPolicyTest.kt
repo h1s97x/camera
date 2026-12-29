@@ -1,0 +1,76 @@
+package com.zenkit.camera.domain
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class PhotoZoomPolicyTest {
+
+    @Test
+    fun clampScaleKeepsRangeAndSanitizesNonFinite() {
+        assertEquals(1f, PhotoZoomPolicy.clampScale(0.2f))
+        assertEquals(4f, PhotoZoomPolicy.clampScale(9f))
+        assertEquals(1f, PhotoZoomPolicy.clampScale(Float.NaN))
+        assertEquals(1f, PhotoZoomPolicy.clampScale(Float.NEGATIVE_INFINITY))
+        assertEquals(2f, PhotoZoomPolicy.clampScale(2f))
+    }
+
+    @Test
+    fun pinchZoomRespectsMinAndMax() {
+        val zoomedOut = PhotoZoomPolicy.transform(
+            current = PhotoZoom(scale = 1f),
+            zoomDelta = 0.1f,
+            panX = 50f,
+            panY = 50f,
+            viewWidth = 1000f,
+            viewHeight = 2000f,
+        )
+        assertEquals(1f, zoomedOut.scale)
+        assertEquals(0f, zoomedOut.offsetX)
+        assertEquals(0f, zoomedOut.offsetY)
+
+        val zoomedIn = PhotoZoomPolicy.transform(PhotoZoom(), 10f, 0f, 0f, 1000f, 2000f)
+        assertEquals(4f, zoomedIn.scale)
+        assertTrue(zoomedIn.isZoomed)
+    }
+
+    @Test
+    fun panIsClampedWithinZoomedBounds() {
+        val zoomed = PhotoZoom(scale = 2f)
+        val moved = PhotoZoomPolicy.transform(zoomed, 1f, 2000f, -3000f, 1000f, 2000f)
+        assertEquals(2f, moved.scale)
+        assertEquals(500f, moved.offsetX)
+        assertEquals(-1000f, moved.offsetY)
+
+        val partial = PhotoZoomPolicy.transform(zoomed, 1f, 120f, -80f, 1000f, 2000f)
+        assertEquals(120f, partial.offsetX)
+        assertEquals(-80f, partial.offsetY)
+    }
+
+    @Test
+    fun zoomingBackToOneResetsOffset() {
+        val result = PhotoZoomPolicy.transform(PhotoZoom(scale = 3f, offsetX = 500f, offsetY = -400f), 0.1f, 0f, 0f, 1000f, 2000f)
+        assertEquals(1f, result.scale)
+        assertEquals(0f, result.offsetX)
+        assertEquals(0f, result.offsetY)
+        assertFalse(result.isZoomed)
+    }
+
+    @Test
+    fun invalidDeltasAreIgnored() {
+        val current = PhotoZoom(scale = 2f, offsetX = 100f, offsetY = -60f)
+        val result = PhotoZoomPolicy.transform(current, Float.NaN, Float.POSITIVE_INFINITY, Float.NaN, 1000f, 2000f)
+        assertEquals(current, result)
+    }
+
+    @Test
+    fun doubleTapTogglesBetweenFitAndZoomed() {
+        val zoomed = PhotoZoomPolicy.toggle(PhotoZoom())
+        assertEquals(PhotoZoomPolicy.DOUBLE_TAP_SCALE, zoomed.scale)
+        assertTrue(zoomed.isZoomed)
+        val reset = PhotoZoomPolicy.toggle(zoomed)
+        assertEquals(PhotoZoom(), reset)
+        assertFalse(reset.isZoomed)
+    }
+}

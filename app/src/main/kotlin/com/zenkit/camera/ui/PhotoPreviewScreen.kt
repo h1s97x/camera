@@ -16,6 +16,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,6 +51,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -59,6 +62,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.zenkit.camera.data.MediaPreviewLoader
 import com.zenkit.camera.domain.LastCapture
 import com.zenkit.camera.domain.MediaKind
+import com.zenkit.camera.domain.PhotoZoom
+import com.zenkit.camera.domain.PhotoZoomPolicy
 import com.zenkit.camera.domain.PlaybackSpeed
 import com.zenkit.camera.domain.RecordingTimer
 import com.zenkit.camera.ui.components.CameraCircleButton
@@ -228,28 +233,52 @@ private fun PhotoContent(capture: LastCapture, previewLoader: MediaPreviewLoader
                 description = "照片可能已被移动或删除，可到系统相册中查看",
             )
             is ImageLoadState.Loaded -> {
+                val haptics = rememberCameraHaptics()
                 var appeared by remember(state) { mutableStateOf(false) }
                 LaunchedEffect(state) { appeared = true }
+                var zoom by remember(state) { mutableStateOf(PhotoZoom()) }
                 val alpha by animateFloatAsState(
                     targetValue = if (appeared) 1f else 0f,
                     animationSpec = CameraMotion.mediumTween(),
                     label = "photoAlpha",
                 )
-                val scale by animateFloatAsState(
+                val enterScale by animateFloatAsState(
                     targetValue = if (appeared) 1f else 1.03f,
                     animationSpec = CameraMotion.enterTween(),
                     label = "photoScale",
                 )
                 Image(
                     bitmap = state.bitmap.asImageBitmap(),
-                    contentDescription = capture.displayName,
+                    contentDescription = "${capture.displayName}，双指缩放或双击放大",
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .fillMaxSize()
+                        .pointerInput(state.bitmap) {
+                            detectTransformGestures { _, pan, zoomDelta, _ ->
+                                zoom = PhotoZoomPolicy.transform(
+                                    current = zoom,
+                                    zoomDelta = zoomDelta,
+                                    panX = pan.x,
+                                    panY = pan.y,
+                                    viewWidth = size.width.toFloat(),
+                                    viewHeight = size.height.toFloat(),
+                                )
+                            }
+                        }
+                        .pointerInput(state.bitmap) {
+                            detectTapGestures(
+                                onDoubleTap = {
+                                    zoom = PhotoZoomPolicy.toggle(zoom)
+                                    haptics.tick()
+                                },
+                            )
+                        }
                         .graphicsLayer {
                             this.alpha = alpha
-                            scaleX = scale
-                            scaleY = scale
+                            scaleX = enterScale * zoom.scale
+                            scaleY = enterScale * zoom.scale
+                            translationX = zoom.offsetX
+                            translationY = zoom.offsetY
                         },
                 )
             }

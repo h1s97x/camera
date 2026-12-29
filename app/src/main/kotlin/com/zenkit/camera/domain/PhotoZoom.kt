@@ -1,0 +1,52 @@
+package com.zenkit.camera.domain
+
+import kotlin.math.max
+
+/** 照片全屏预览的缩放与平移状态：scale 为倍率，offset 为相对中心的像素偏移。 */
+data class PhotoZoom(
+    val scale: Float = 1f,
+    val offsetX: Float = 0f,
+    val offsetY: Float = 0f,
+) {
+    val isZoomed: Boolean get() = scale > 1.001f
+}
+
+/** 照片预览缩放规则：倍率夹取 1x–4x、平移限制在放大后的可视范围内、双击切换 2.5x。 */
+object PhotoZoomPolicy {
+
+    const val MIN_SCALE = 1f
+    const val MAX_SCALE = 4f
+    const val DOUBLE_TAP_SCALE = 2.5f
+
+    fun clampScale(scale: Float): Float =
+        if (!scale.isFinite()) MIN_SCALE else scale.coerceIn(MIN_SCALE, MAX_SCALE)
+
+    /** 应用一次双指缩放与拖动：非法增量按 0 / 1 处理，平移超出边界时夹取到边缘。 */
+    fun transform(
+        current: PhotoZoom,
+        zoomDelta: Float,
+        panX: Float,
+        panY: Float,
+        viewWidth: Float,
+        viewHeight: Float,
+    ): PhotoZoom {
+        val safeZoom = if (zoomDelta.isFinite()) zoomDelta else 1f
+        val nextScale = clampScale(current.scale * safeZoom)
+        val maxX = max(0f, viewWidth * (nextScale - 1f) / 2f)
+        val maxY = max(0f, viewHeight * (nextScale - 1f) / 2f)
+        val rawX = current.offsetX + (if (panX.isFinite()) panX else 0f)
+        val rawY = current.offsetY + (if (panY.isFinite()) panY else 0f)
+        // 归一化 -0.0f，避免倍率回到 1x 时偏移保留负零
+        val clampedX = rawX.coerceIn(-maxX, maxX).let { if (it == 0f) 0f else it }
+        val clampedY = rawY.coerceIn(-maxY, maxY).let { if (it == 0f) 0f else it }
+        return PhotoZoom(
+            scale = nextScale,
+            offsetX = clampedX,
+            offsetY = clampedY,
+        )
+    }
+
+    /** 双击切换：未放大时放大到 [DOUBLE_TAP_SCALE] 并居中，已放大时恢复 1x。 */
+    fun toggle(current: PhotoZoom): PhotoZoom =
+        if (current.isZoomed) PhotoZoom() else PhotoZoom(scale = DOUBLE_TAP_SCALE)
+}
