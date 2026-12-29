@@ -6,6 +6,10 @@ The format is based on Keep a Changelog.
 
 ## [Unreleased]
 
+### Added
+
+- 通用交互与状态组件：`CameraHaptics` / `rememberCameraHaptics` 统一 tick / select / longPress / confirm / reject 触感，`Modifier.pressBounce` 按压回弹，`CameraReveal` 错峰入场；新增 `CameraSettingCard`、`CameraHairline`、`CameraPillButton`、`CameraLoadingBlock`、`CameraEmptyBlock`、`CameraShimmerBox`。
+
 ### Changed
 
 - 重建主题体系：`CameraPalette` 补齐深浅两套调色板（tonal 层次 `surfaceAlt` / `surfaceHigh`、柔和强调底 `accentSoft`、危险底 `dangerSoft`、遮罩 `scrim`、缩略图占位 / 高光、发丝线 `hairline`）并同步映射到 Material 3 `ColorScheme`；`CameraShapes` 调整为 `Pill` / `Tile 12dp` / `InnerCard 18dp` / `Card 22dp` / `Segment 14dp` / `Sheet 顶部 28dp`；字号体系对齐首批 v2 应用；`CameraTheme` 跟随系统深浅色，取景页与全屏预览固定深色相机黑场；新增动效令牌 `CameraMotion`（时长、缓动、弹簧与转场）；冷启动窗口底色统一为相机黑场 `#0B0B0C`。
