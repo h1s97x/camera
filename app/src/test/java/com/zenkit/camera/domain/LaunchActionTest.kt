@@ -21,6 +21,15 @@ class LaunchActionTest {
     }
 
     @Test
+    fun restoringSkipsLaunchAction() {
+        assertNull(LaunchAction.modeForLaunch(LaunchAction.ACTION_PHOTO, restoring = true))
+        assertNull(LaunchAction.modeForLaunch(LaunchAction.ACTION_VIDEO, restoring = true))
+        assertEquals(CaptureMode.PHOTO, LaunchAction.modeForLaunch(LaunchAction.ACTION_PHOTO, restoring = false))
+        assertEquals(CaptureMode.VIDEO, LaunchAction.modeForLaunch(LaunchAction.ACTION_VIDEO, restoring = false))
+        assertNull(LaunchAction.modeForLaunch(null, restoring = false))
+    }
+
+    @Test
     fun actionConstantsAreDistinctCustomActions() {
         assertTrue(LaunchAction.ACTION_PHOTO != LaunchAction.ACTION_VIDEO)
         assertTrue(LaunchAction.ACTION_PHOTO.startsWith("com.zenkit.camera.action."))
