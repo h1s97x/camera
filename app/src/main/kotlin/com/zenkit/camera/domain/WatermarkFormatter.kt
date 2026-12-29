@@ -16,13 +16,15 @@ object WatermarkFormatter {
     const val TITLE = "相机"
     const val MAX_TITLE_LENGTH = 12
     private const val PATTERN = "yyyy年M月d日 EEE HH:mm"
+    private val CONTROL_CHARS = Regex("[\\x00-\\x1F\\x7F]")
 
-    /** 规整水印标题：换行 / 制表符折成空格、去首尾空白、限制长度，空则回退默认 [TITLE]。 */
+    /** 把换行、制表符与其他控制字符统一折成空格；保留首尾空白，便于输入框边输边编辑。 */
+    fun replaceControlChars(raw: String): String = raw.replace(CONTROL_CHARS, " ")
+
+    /** 规整水印标题：控制字符折成空格、去首尾空白、限制长度，空则回退默认 [TITLE]。 */
     fun sanitizeTitle(raw: String?): String {
         val cleaned = limitTitle(
-            raw.orEmpty()
-                .replace(Regex("[\\r\\n\\t]"), " ")
-                .trim(),
+            replaceControlChars(raw.orEmpty()).trim(),
         ).trim()
         return cleaned.ifEmpty { TITLE }
     }

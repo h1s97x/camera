@@ -52,6 +52,15 @@ class WatermarkFormatterTest {
     }
 
     @Test
+    fun sanitizeTitleReplacesAllControlCharacters() {
+        assertEquals("A B C", WatermarkFormatter.sanitizeTitle("A\u0000B\u000BC"))
+        assertEquals("相机", WatermarkFormatter.sanitizeTitle("\u0000\u001F\u007F"))
+        assertEquals("A B", WatermarkFormatter.replaceControlChars("A\nB"))
+        assertEquals("保留首位", WatermarkFormatter.replaceControlChars(" 保留首位 ").trim())
+        assertEquals("旅行 拍摄", WatermarkFormatter.sanitizeTitle("旅行\u001C拍摄"))
+    }
+
+    @Test
     fun limitTitleCountsCodePointsWithoutSplittingEmoji() {
         assertEquals("短标题", WatermarkFormatter.limitTitle("短标题"))
         val boundary = "一二三四五六七八九十甲😀" // 11 个汉字 + 1 个 emoji = 12 个码点（13 个 UTF-16 字符）

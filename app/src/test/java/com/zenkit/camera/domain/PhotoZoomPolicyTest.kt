@@ -65,6 +65,31 @@ class PhotoZoomPolicyTest {
     }
 
     @Test
+    fun transformSanitizesNonFiniteStateAndViewSize() {
+        val dirty = PhotoZoom(scale = 2f, offsetX = Float.NaN, offsetY = Float.POSITIVE_INFINITY)
+        val result = PhotoZoomPolicy.transform(dirty, 1f, 80f, -40f, Float.NaN, -500f)
+        assertEquals(2f, result.scale)
+        assertEquals(0f, result.offsetX)
+        assertEquals(0f, result.offsetY)
+        assertTrue(result.offsetX.isFinite())
+        assertTrue(result.offsetY.isFinite())
+
+        val infiniteSize = PhotoZoomPolicy.transform(
+            dirty,
+            Float.POSITIVE_INFINITY,
+            Float.NEGATIVE_INFINITY,
+            Float.POSITIVE_INFINITY,
+            Float.POSITIVE_INFINITY,
+            Float.NEGATIVE_INFINITY,
+        )
+        assertEquals(dirty.scale, infiniteSize.scale)
+        assertEquals(0f, infiniteSize.offsetX)
+        assertEquals(0f, infiniteSize.offsetY)
+        assertTrue(infiniteSize.offsetX.isFinite())
+        assertTrue(infiniteSize.offsetY.isFinite())
+    }
+
+    @Test
     fun doubleTapTogglesBetweenFitAndZoomed() {
         val zoomed = PhotoZoomPolicy.toggle(PhotoZoom())
         assertEquals(PhotoZoomPolicy.DOUBLE_TAP_SCALE, zoomed.scale)

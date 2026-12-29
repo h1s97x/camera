@@ -368,7 +368,7 @@ private fun VideoContent(capture: LastCapture) {
         if (mp != null && ready && !failed) {
             val wasPlaying = playing
             runCatching {
-                val params = mp.playbackParams ?: PlaybackParams()
+                val params = runCatching { mp.playbackParams }.getOrNull() ?: PlaybackParams()
                 params.speed = next
                 mp.playbackParams = params
             }
@@ -390,7 +390,7 @@ private fun VideoContent(capture: LastCapture) {
                             val volume = if (muted) 0f else 1f
                             mp.setVolume(volume, volume)
                             runCatching {
-                                val params = mp.playbackParams ?: PlaybackParams()
+                                val params = runCatching { mp.playbackParams }.getOrNull() ?: PlaybackParams()
                                 params.speed = speed
                                 mp.playbackParams = params
                             }

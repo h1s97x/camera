@@ -32,10 +32,16 @@ object PhotoZoomPolicy {
     ): PhotoZoom {
         val safeZoom = if (zoomDelta.isFinite()) zoomDelta else 1f
         val nextScale = clampScale(current.scale * safeZoom)
-        val maxX = max(0f, viewWidth * (nextScale - 1f) / 2f)
-        val maxY = max(0f, viewHeight * (nextScale - 1f) / 2f)
-        val rawX = current.offsetX + (if (panX.isFinite()) panX else 0f)
-        val rawY = current.offsetY + (if (panY.isFinite()) panY else 0f)
+        // 视图尺寸非法（0 / 负数 / 非有限值）时按 0 处理，避免平移边界变成 NaN
+        val width = if (viewWidth.isFinite() && viewWidth > 0f) viewWidth else 0f
+        val height = if (viewHeight.isFinite() && viewHeight > 0f) viewHeight else 0f
+        val maxX = max(0f, width * (nextScale - 1f) / 2f)
+        val maxY = max(0f, height * (nextScale - 1f) / 2f)
+        // 当前状态里的非有限偏移同样按 0 处理，防止一次异常值让后续手势一直失效
+        val baseX = if (current.offsetX.isFinite()) current.offsetX else 0f
+        val baseY = if (current.offsetY.isFinite()) current.offsetY else 0f
+        val rawX = baseX + (if (panX.isFinite()) panX else 0f)
+        val rawY = baseY + (if (panY.isFinite()) panY else 0f)
         // 归一化 -0.0f，避免倍率回到 1x 时偏移保留负零
         val clampedX = rawX.coerceIn(-maxX, maxX).let { if (it == 0f) 0f else it }
         val clampedY = rawY.coerceIn(-maxY, maxY).let { if (it == 0f) 0f else it }

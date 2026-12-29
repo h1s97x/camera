@@ -817,6 +817,28 @@ class CameraViewModelTest {
     }
 
     @Test
+    fun watermarkTitleReplacesAllControlChars() {
+        viewModel.setWatermarkTitle("旅行\u0000拍摄\u007F2026")
+        assertEquals("旅行 拍摄 2026", viewModel.state.value.settings.watermarkTitle)
+        assertEquals("旅行 拍摄 2026", preferences.settings.watermarkTitle)
+        assertEquals("旅行 拍摄 2026", controller.receivedSettings?.watermarkTitle)
+    }
+
+    @Test
+    fun videoFinalizedWithoutCaptureFallsBackToNotSavedMessage() {
+        bindFullCamera(controller)
+        viewModel.selectMode(CaptureMode.VIDEO)
+        controller.listener!!.onVideoStarted()
+        controller.listener!!.onVideoFinalized(null, null)
+
+        val state = viewModel.state.value
+        assertEquals(RecordingStatus.IDLE, state.recording)
+        assertEquals(0L, state.elapsedMs)
+        assertEquals("录像未保存", state.message)
+        assertEquals(0, preferences.captureSaves)
+    }
+
+    @Test
     fun countdownSettingPersistsAndForwardsOnlyValidValues() {
         viewModel.setCountdownSeconds(10)
         assertEquals(10, viewModel.state.value.settings.countdownSeconds)
