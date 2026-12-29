@@ -80,6 +80,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.camera.view.PreviewView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.zenkit.camera.camera.CameraXController
 import com.zenkit.camera.data.MediaPreviewLoader
@@ -159,6 +161,14 @@ private fun CameraScreenContent(
     DisposableEffect(lifecycleOwner, previewView) {
         controller.attach(lifecycleOwner, previewView)
         onDispose { controller.detach() }
+    }
+    // 退到后台时取消进行中的倒计时，避免回到前台或后台期间突然触发拍照
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) viewModel.cancelCountdown()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     // 页面入场：顶部 / 底部控件错峰浮现

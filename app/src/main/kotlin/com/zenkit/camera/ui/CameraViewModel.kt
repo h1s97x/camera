@@ -173,6 +173,7 @@ class CameraViewModel(
 
     fun openSettings() {
         if (!_state.value.canOpenSettings) return
+        cancelCountdown()
         _state.update { it.copy(settingsVisible = true) }
     }
 
@@ -187,7 +188,9 @@ class CameraViewModel(
     fun setWatermarkEnabled(enabled: Boolean) = updateSettings { it.copy(watermarkEnabled = enabled) }
 
     fun setWatermarkTitle(title: String) = updateSettings {
-        it.copy(watermarkTitle = title.take(WatermarkFormatter.MAX_TITLE_LENGTH))
+        // 输入框单行显示：粘贴进来的换行 / 制表符折成空格，并按最大长度截断
+        val cleaned = title.replace(Regex("[\\r\\n\\t]"), " ").take(WatermarkFormatter.MAX_TITLE_LENGTH)
+        it.copy(watermarkTitle = cleaned)
     }
 
     fun setGridEnabled(enabled: Boolean) = updateSettings { it.copy(gridEnabled = enabled) }
@@ -199,6 +202,7 @@ class CameraViewModel(
 
     fun openPreview() {
         if (_state.value.lastCapture == null) return
+        cancelCountdown()
         _state.update { it.copy(previewVisible = true) }
     }
 
@@ -230,6 +234,7 @@ class CameraViewModel(
     }
 
     override fun onCameraUnavailable(message: String) {
+        cancelCountdown()
         _state.update { it.copy(cameraReady = false, cameraError = message) }
     }
 
@@ -315,7 +320,8 @@ class CameraViewModel(
         _state.update { it.copy(countdownSecondsLeft = seconds) }
     }
 
-    private fun cancelCountdown() {
+    /** 取消进行中的倒计时（切换模式 / 镜头、打开设置或预览、退到后台、相机不可用时调用）。 */
+    fun cancelCountdown() {
         if (countdownEndsAt == null) return
         countdownEndsAt = null
         _state.update { it.copy(countdownSecondsLeft = 0) }

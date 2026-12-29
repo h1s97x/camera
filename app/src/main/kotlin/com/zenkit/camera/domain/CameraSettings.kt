@@ -46,7 +46,9 @@ object SettingsCodec {
                 "0" -> false
                 else -> defaults.watermarkEnabled
             },
-            watermarkTitle = map["wt"]?.let(::unescape) ?: defaults.watermarkTitle,
+            watermarkTitle = map["wt"]?.let(::unescape)
+                ?.take(WatermarkFormatter.MAX_TITLE_LENGTH)
+                ?: defaults.watermarkTitle,
             gridEnabled = when (map["grid"]) {
                 "1" -> true
                 "0" -> false
