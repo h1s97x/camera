@@ -26,7 +26,8 @@ object ZoomPolicy {
         val lo = sanitize(minRatio)
         val hi = maxOf(lo, sanitize(maxRatio))
         if (hi <= lo) return lo
-        val l = linear.coerceIn(0f, 1f)
+        // NaN 无法被 coerceIn 夹取，直接按最小 linear 处理，避免返回 NaN 倍率
+        val l = if (linear.isNaN()) 0f else linear.coerceIn(0f, 1f)
         return (lo * (hi / lo).pow(l)).coerceIn(lo, hi)
     }
 

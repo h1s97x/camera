@@ -79,6 +79,13 @@ class SettingsCodecTest {
     }
 
     @Test
+    fun storedTitleControlCharsAreReplacedOnDecode() {
+        assertEquals("A B C", SettingsCodec.decode("v1|wt=A\u0000B\u007FC").watermarkTitle)
+        assertEquals("旅行 拍摄", SettingsCodec.decode("v1|wt=旅行\n拍摄").watermarkTitle)
+        assertEquals(WatermarkFormatter.MAX_TITLE_LENGTH, SettingsCodec.decode("v1|wt=${"\u0000".repeat(20)}").watermarkTitle.length)
+    }
+
+    @Test
     fun countdownOnlyAcceptsKnownOptions() {
         assertEquals(0, SettingsCodec.decode("v1|cd=0").countdownSeconds)
         assertEquals(3, SettingsCodec.decode("v1|cd=3").countdownSeconds)

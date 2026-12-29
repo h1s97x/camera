@@ -100,6 +100,14 @@ class ZoomPolicyTest {
     }
 
     @Test
+    fun ratioForLinearSanitizesNaNInput() {
+        assertEquals(0.6f, ZoomPolicy.ratioForLinear(Float.NaN, 0.6f, 6f), 0.0001f)
+        assertEquals(6f, ZoomPolicy.ratioForLinear(Float.POSITIVE_INFINITY, 0.6f, 6f), 0.0001f)
+        assertEquals(0.6f, ZoomPolicy.ratioForLinear(Float.NEGATIVE_INFINITY, 0.6f, 6f), 0.0001f)
+        assertTrue(ZoomPolicy.ratioForLinear(Float.NaN, 0.6f, 6f).isFinite())
+    }
+
+    @Test
     fun presetsClampWhenMaxZoomBelowOne() {
         assertEquals(listOf(0.5f, 0.8f), ZoomPolicy.presets(0.5f, 0.8f))
         assertEquals(listOf(1f), ZoomPolicy.presets(Float.NaN, Float.NaN))

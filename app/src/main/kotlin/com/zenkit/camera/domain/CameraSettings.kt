@@ -49,6 +49,7 @@ object SettingsCodec {
                 else -> defaults.watermarkEnabled
             },
             watermarkTitle = map["wt"]?.let(::unescape)
+                ?.let(WatermarkFormatter::replaceControlChars)
                 ?.let(WatermarkFormatter::limitTitle)
                 ?: defaults.watermarkTitle,
             watermarkPosition = enumOrNull<WatermarkPosition>(map["wp"]) ?: defaults.watermarkPosition,
