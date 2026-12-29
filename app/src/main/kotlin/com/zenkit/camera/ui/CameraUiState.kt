@@ -47,6 +47,20 @@ data class CameraUiState(
     val secondaryAction: SecondaryAction
         get() = ShutterPolicy.secondaryAction(mode, recording)
 
+    /** 快门按钮的无障碍朗读文案，随倒计时 / 处理中 / 屏幕补光 / 录像状态变化。 */
+    val shutterLabel: String
+        get() = when {
+            screenFlashActive -> "正在补光"
+            isCountingDown -> "取消倒计时"
+            photoBusy -> "正在处理照片"
+            else -> when (shutterAction) {
+                ShutterAction.TAKE_PHOTO -> "拍照"
+                ShutterAction.START_VIDEO -> "开始录像"
+                ShutterAction.STOP_VIDEO -> "停止录像并保存"
+                ShutterAction.NONE -> "快门"
+            }
+        }
+
     val canSwitchLens: Boolean
         get() = cameraReady && !photoBusy &&
             ShutterPolicy.canSwitchLens(recording, lens, hasFrontCamera, hasBackCamera)
