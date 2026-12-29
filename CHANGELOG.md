@@ -23,10 +23,12 @@ The format is based on Keep a Changelog.
 - 新增 `CameraUiStateTest`（6 个单测）覆盖派生状态：拍摄 / 暂停状态下的计时文案、剩余时长文案、控件锁定、预览可用性与变焦档位 / 标签。
 - 水印位置可选：设置面板水印开启后新增「左下 / 右下 / 左上 / 右上」四角分段选择，`CameraSettings` 新增 `watermarkPosition`（`SettingsCodec` 增加 `wp=` 字段，旧配置缺省回退左下角），`WatermarkGeometry` 计算四角布局并供 `WatermarkPainter` 使用；新增 `WatermarkPositionTest`（5 个单测）与编解码 / ViewModel 单测。
 - 照片预览缩放：照片全屏预览支持双指缩放（1x–4x）、放大后拖动查看、双击在 1x 与 2.5x 间切换；新增 `PhotoZoom` / `PhotoZoomPolicy`（6 个单测）。
-- 单测补齐：`SettingsCodec` / `LastCaptureCodec` / `RecordingTimer` / `ZoomPolicy` / `PermissionPolicy` / `RecordingStoragePolicy` / `WatermarkFormatter` / `ShutterPolicy` / `PhotoNaming` / `LaunchAction` 与 `CameraViewModel` 补充边界与异常场景测试，单测总数 74 → 142。
+- 领域枚举契约单测：新增 `CameraModeTest` / `CameraQualityTest`（7 个单测）覆盖镜头切换、闪光灯三档循环与录像补光开关、模式文案、照片 / 视频画质标签与存储门槛递增。
+- 单测补齐：`SettingsCodec` / `LastCaptureCodec` / `RecordingTimer` / `ZoomPolicy` / `PermissionPolicy` / `RecordingStoragePolicy` / `WatermarkFormatter` / `ShutterPolicy` / `PhotoNaming` / `LaunchAction` 与 `CameraViewModel` 补充边界与异常场景测试，单测总数 74 → 149。
 
 ### Fixed
 
+- 旧系统（Android 9 及以下）同名文件冲突时最近拍摄展示名错误：拍照落盘遇到同名会追加 `_1` 等后缀，但返回的最近拍摄仍记录原始文件名；改为返回实际落盘文件名，录像 `DISPLAY_NAME` 同步为去重后的文件名，保证缩略图预览与相册文件名一致。
 - 快门按钮缺少无障碍朗读文案：`CameraUiState` 新增 `shutterLabel`，按屏幕补光 / 倒计时 / 照片处理中 / 拍照 / 开始录像 / 停止录像并保存输出对应文案，并通过语义 `contentDescription` 挂到快门按钮，TalkBack 聚焦时可读出当前动作；新增 2 个 UiState 单测。
 - 配置重建（切换深浅色、字号、语言等）后取景可能失效：控制器原先由 Activity 持有、而 ViewModel 跨重建保留，界面与 ViewModel 可能各持一个控制器；改为控制器随 ViewModel 工厂创建并由 ViewModel 对外暴露，`CameraApp` / `CameraScreen` 统一使用同一实例，销毁时由 `ViewModel.onCleared` 释放；`CameraController` 接口补充 `attach` / `detach` / `retry`，新增 1 个 ViewModel 单测。
 - 录像与暂停期间禁止打开最近拍摄预览（`ShutterPolicy.canOpenPreview` / `CameraUiState.canOpenPreview`），缩略图同步置灰，避免预览覆盖取景干扰录像控制；新增策略与 ViewModel 单测。
