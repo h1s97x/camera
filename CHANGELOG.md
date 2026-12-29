@@ -24,10 +24,12 @@ The format is based on Keep a Changelog.
 - 水印位置可选：设置面板水印开启后新增「左下 / 右下 / 左上 / 右上」四角分段选择，`CameraSettings` 新增 `watermarkPosition`（`SettingsCodec` 增加 `wp=` 字段，旧配置缺省回退左下角），`WatermarkGeometry` 计算四角布局并供 `WatermarkPainter` 使用；新增 `WatermarkPositionTest`（5 个单测）与编解码 / ViewModel 单测。
 - 照片预览缩放：照片全屏预览支持双指缩放（1x–4x）、放大后拖动查看、双击在 1x 与 2.5x 间切换；双击改为以点击位置为中心放大到 2.5x（点击点保持原位，靠边自动夹取平移范围），再次双击还原 1x；`PhotoZoomPolicy.toggle` 新增点击坐标与视图尺寸参数，新增 4 个边界单测。
 - 领域枚举契约单测：新增 `CameraModeTest` / `CameraQualityTest`（7 个单测）覆盖镜头切换、闪光灯三档循环与录像补光开关、模式文案、照片 / 视频画质标签与存储门槛递增。
-- 单测补齐：`SettingsCodec` / `LastCaptureCodec` / `RecordingTimer` / `ZoomPolicy` / `PermissionPolicy` / `RecordingStoragePolicy` / `WatermarkFormatter` / `ShutterPolicy` / `PhotoNaming` / `LaunchAction` 与 `CameraViewModel` 补充边界与异常场景测试，单测总数 74 → 153。
+- 单测补齐：`SettingsCodec` / `LastCaptureCodec` / `RecordingTimer` / `ZoomPolicy` / `PermissionPolicy` / `RecordingStoragePolicy` / `WatermarkFormatter` / `ShutterPolicy` / `PhotoNaming` / `LaunchAction` 与 `CameraViewModel` 补充边界与异常场景测试，单测总数 74 → 154。
 
 ### Fixed
 
+- 相机短暂不可用时录制中无法停止录像：`CameraUiState` 新增 `canPressShutter`，停止录像动作在相机未就绪时仍可按下快门，确保能结束并保存当前录像；`ShutterButton` 改用该属性，新增 1 个 UiState 单测。
+- 控制器释放后迟到的拍照回调可能触发异常或回调已销毁界面：`CameraXController` 增加 `released` 标记与重复 `release()` 保护，释放后忽略 `attach` / `retry` / `takePhoto` 与拍照回调，并捕获 IO 线程池已关闭时的 `RejectedExecutionException`。
 - 旧系统（Android 9 及以下）同名文件冲突时最近拍摄展示名错误：拍照落盘遇到同名会追加 `_1` 等后缀，但返回的最近拍摄仍记录原始文件名；改为返回实际落盘文件名，录像 `DISPLAY_NAME` 同步为去重后的文件名，保证缩略图预览与相册文件名一致。
 - 快门按钮缺少无障碍朗读文案：`CameraUiState` 新增 `shutterLabel`，按屏幕补光 / 倒计时 / 照片处理中 / 拍照 / 开始录像 / 停止录像并保存输出对应文案，并通过语义 `contentDescription` 挂到快门按钮，TalkBack 聚焦时可读出当前动作；新增 2 个 UiState 单测。
 - 配置重建（切换深浅色、字号、语言等）后取景可能失效：控制器原先由 Activity 持有、而 ViewModel 跨重建保留，界面与 ViewModel 可能各持一个控制器；改为控制器随 ViewModel 工厂创建并由 ViewModel 对外暴露，`CameraApp` / `CameraScreen` 统一使用同一实例，销毁时由 `ViewModel.onCleared` 释放；`CameraController` 接口补充 `attach` / `detach` / `retry`，新增 1 个 ViewModel 单测。
