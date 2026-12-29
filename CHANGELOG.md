@@ -25,6 +25,8 @@ The format is based on Keep a Changelog.
 
 ### Fixed
 
+- 录像与暂停期间禁止打开最近拍摄预览（`ShutterPolicy.canOpenPreview` / `CameraUiState.canOpenPreview`），缩略图同步置灰，避免预览覆盖取景干扰录像控制；新增策略与 ViewModel 单测。
+
 - 倒计时拍照在打开设置 / 预览、退到后台或相机不可用时自动取消，避免在面板后方或后台意外触发拍照；`CameraViewModel.cancelCountdown` 改为公开并在 `CameraScreen` 生命周期 `ON_STOP` 调用。
 - 水印标题输入过滤换行 / 制表符（折为空格），`SettingsCodec` 解码时对超长标题截断到 12 字，避免异常存储值撑破界面。
 - 拍照失败后补做挂起的相机重绑定（`CameraXController.finishPhotoFailure` 与成功路径一致处理 `pendingRebind`）。
