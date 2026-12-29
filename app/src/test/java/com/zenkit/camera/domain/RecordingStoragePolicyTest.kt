@@ -33,4 +33,20 @@ class RecordingStoragePolicyTest {
         assertTrue("400 MB" in message)
         assertEquals(message, RecordingStoragePolicy.shortageMessage(VideoQuality.UHD_4K))
     }
+
+    @Test
+    fun remainingRecordableTimeFollowsFreeSpaceAndBitrate() {
+        val mb = 1024L * 1024L
+        // 1080P 约 2 MB/s：400 MB 可录约 200 秒
+        assertEquals(200_000L, RecordingStoragePolicy.remainingRecordableMs(400 * mb, VideoQuality.FHD_1080P))
+        // 4K 约 6 MB/s：400 MB 可录约 66 秒
+        assertEquals(66_000L, RecordingStoragePolicy.remainingRecordableMs(400 * mb, VideoQuality.UHD_4K))
+        assertEquals(0L, RecordingStoragePolicy.remainingRecordableMs(0L, VideoQuality.HD_720P))
+        assertEquals(0L, RecordingStoragePolicy.remainingRecordableMs(-1L, VideoQuality.HD_720P))
+        // 极大可用空间封顶 99:59:59
+        assertEquals(
+            (99L * 3600L + 59L * 60L + 59L) * 1000L,
+            RecordingStoragePolicy.remainingRecordableMs(Long.MAX_VALUE, VideoQuality.HD_720P),
+        )
+    }
 }

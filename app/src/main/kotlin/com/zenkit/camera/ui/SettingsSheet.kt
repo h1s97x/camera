@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.ripple
@@ -35,8 +36,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.zenkit.camera.domain.CameraSettings
+import com.zenkit.camera.domain.COUNTDOWN_OPTIONS
 import com.zenkit.camera.domain.PhotoQuality
 import com.zenkit.camera.domain.VideoQuality
+import com.zenkit.camera.domain.WatermarkFormatter
 import com.zenkit.camera.ui.components.CameraHairline
 import com.zenkit.camera.ui.components.CameraReveal
 import com.zenkit.camera.ui.components.CameraSectionLabel
@@ -58,7 +61,9 @@ fun SettingsSheet(
     settings: CameraSettings,
     onPhotoQuality: (PhotoQuality) -> Unit,
     onVideoQuality: (VideoQuality) -> Unit,
+    onCountdown: (Int) -> Unit,
     onWatermark: (Boolean) -> Unit,
+    onWatermarkTitle: (String) -> Unit,
     onGrid: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -204,14 +209,56 @@ fun SettingsSheet(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
+                    CameraSectionLabel("倒计时拍照")
+                    CameraSettingCard {
+                        CameraSegmented(
+                            options = COUNTDOWN_OPTIONS.map { if (it == 0) "关闭" else "${it} 秒" },
+                            selectedIndex = COUNTDOWN_OPTIONS.indexOf(settings.countdownSeconds).coerceAtLeast(0),
+                            onSelect = { onCountdown(COUNTDOWN_OPTIONS[it]) },
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = "按下快门后倒计时结束自动拍照，倒计时中再按一次快门可取消",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.muted,
+                            modifier = Modifier.padding(horizontal = 2.dp),
+                        )
+                    }
+                }
+            }
+
+            CameraReveal(
+                shown = revealed,
+                delayMs = 240,
+                slide = 16,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
                     CameraSectionLabel("辅助功能")
                     CameraSettingCard(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp)) {
                         CameraToggleRow(
                             title = "水印",
-                            subtitle = "在照片左下角添加「相机」与拍摄时间（仅照片）",
+                            subtitle = "在照片左下角添加标题与拍摄时间，标题可自定义（仅照片）",
                             checked = settings.watermarkEnabled,
                             onCheckedChange = onWatermark,
                         )
+                        if (settings.watermarkEnabled) {
+                            OutlinedTextField(
+                                value = settings.watermarkTitle,
+                                onValueChange = onWatermarkTitle,
+                                singleLine = true,
+                                label = { Text("水印标题") },
+                                placeholder = { Text(WatermarkFormatter.TITLE) },
+                                supportingText = {
+                                    Text("最多 ${WatermarkFormatter.MAX_TITLE_LENGTH} 个字，留空恢复默认「${WatermarkFormatter.TITLE}」")
+                                },
+                                shape = CameraShapes.InnerCard,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp)
+                                    .padding(bottom = 8.dp),
+                            )
+                        }
                         CameraHairline()
                         CameraToggleRow(
                             title = "网格线",
@@ -225,7 +272,7 @@ fun SettingsSheet(
 
             CameraReveal(
                 shown = revealed,
-                delayMs = 240,
+                delayMs = 300,
                 slide = 12,
                 modifier = Modifier.fillMaxWidth(),
             ) {

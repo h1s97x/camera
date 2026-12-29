@@ -56,8 +56,9 @@ class ZoomPolicyTest {
 
     @Test
     fun presetsByCapability() {
-        assertEquals(listOf(0.6f, 1f, 2f), ZoomPolicy.presets(0.6f, 10f))
-        assertEquals(listOf(1f, 2f), ZoomPolicy.presets(1f, 8f))
+        assertEquals(listOf(0.6f, 1f, 2f, 5f), ZoomPolicy.presets(0.6f, 10f))
+        assertEquals(listOf(1f, 2f, 5f), ZoomPolicy.presets(1f, 8f))
+        assertEquals(listOf(1f, 2f), ZoomPolicy.presets(1f, 4.9f))
         assertEquals(listOf(1f), ZoomPolicy.presets(1f, 1.5f))
         assertEquals(listOf(1f), ZoomPolicy.presets(1f, 1f))
         assertTrue(ZoomPolicy.presets(0.5f, 4f).contains(0.5f))

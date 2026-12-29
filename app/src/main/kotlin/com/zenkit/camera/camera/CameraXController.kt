@@ -241,6 +241,7 @@ class CameraXController(
                             rotationDegrees = rotation,
                             quality = settingsSnapshot.photoQuality,
                             watermarkEnabled = settingsSnapshot.watermarkEnabled,
+                            watermarkTitle = settingsSnapshot.watermarkTitle,
                             takenAtMs = takenAtMs,
                         )
                     }

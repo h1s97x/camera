@@ -1,11 +1,16 @@
 package com.zenkit.camera.domain
 
-/** 相机偏好：画质、水印与网格线。 */
+/** 倒计时拍照可选秒数：0 表示关闭。 */
+val COUNTDOWN_OPTIONS = listOf(0, 3, 10)
+
+/** 相机偏好：画质、水印、网格线与倒计时拍照。 */
 data class CameraSettings(
     val photoQuality: PhotoQuality = PhotoQuality.HIGH,
     val videoQuality: VideoQuality = VideoQuality.FHD_1080P,
     val watermarkEnabled: Boolean = false,
+    val watermarkTitle: String = WatermarkFormatter.TITLE,
     val gridEnabled: Boolean = false,
+    val countdownSeconds: Int = 0,
 )
 
 /** 把 [CameraSettings] 编解码为单行字符串，便于 SharedPreferences 存储与单测。 */
@@ -18,7 +23,9 @@ object SettingsCodec {
         "pq=${settings.photoQuality.name}",
         "vq=${settings.videoQuality.name}",
         "wm=${if (settings.watermarkEnabled) 1 else 0}",
+        "wt=${escape(settings.watermarkTitle)}",
         "grid=${if (settings.gridEnabled) 1 else 0}",
+        "cd=${settings.countdownSeconds}",
     ).joinToString("|")
 
     /** 容错解析：缺失 / 非法字段逐项回退默认值，版本不匹配整体回退。 */
@@ -39,13 +46,23 @@ object SettingsCodec {
                 "0" -> false
                 else -> defaults.watermarkEnabled
             },
+            watermarkTitle = map["wt"]?.let(::unescape) ?: defaults.watermarkTitle,
             gridEnabled = when (map["grid"]) {
                 "1" -> true
                 "0" -> false
                 else -> defaults.gridEnabled
             },
+            countdownSeconds = map["cd"]?.toIntOrNull()?.takeIf { it in COUNTDOWN_OPTIONS }
+                ?: defaults.countdownSeconds,
         )
     }
+
+    /** 字段值转义：% 与分隔符 | 不落在单行编码里。 */
+    private fun escape(value: String): String =
+        value.replace("%", "%25").replace("|", "%7C")
+
+    private fun unescape(value: String): String =
+        value.replace("%7C", "|").replace("%25", "%")
 
     private inline fun <reified T : Enum<T>> enumOrNull(name: String?): T? =
         enumValues<T>().firstOrNull { it.name == name }

@@ -22,6 +22,7 @@ class PhotoSaver(
         watermarkEnabled: Boolean,
         takenAtMs: Long,
         zone: ZoneId = ZoneId.systemDefault(),
+        watermarkTitle: String = WatermarkFormatter.TITLE,
     ): LastCapture {
         val decoded = BitmapFactory.decodeByteArray(
             jpegBytes,
@@ -35,7 +36,10 @@ class PhotoSaver(
 
         var bitmap = rotateIfNeeded(decoded, rotationDegrees)
         if (watermarkEnabled) {
-            val watermarked = WatermarkPainter.apply(bitmap, WatermarkFormatter.format(takenAtMs, zone))
+            val watermarked = WatermarkPainter.apply(
+                bitmap,
+                WatermarkFormatter.format(takenAtMs, zone, watermarkTitle),
+            )
             if (watermarked !== bitmap) {
                 bitmap.recycle()
                 bitmap = watermarked

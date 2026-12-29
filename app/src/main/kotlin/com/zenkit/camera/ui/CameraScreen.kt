@@ -217,12 +217,12 @@ private fun CameraScreenContent(
         }
     }
 
-    // 录像计时：录制 / 暂停期间周期刷新，空闲时停掉
-    LaunchedEffect(state.recording) {
-        if (state.recording == RecordingStatus.IDLE) return@LaunchedEffect
+    // 倒计时 / 录像计时：倒计时或录制 / 暂停期间周期刷新，空闲时停掉
+    LaunchedEffect(state.recording, state.isCountingDown) {
+        if (state.recording == RecordingStatus.IDLE && !state.isCountingDown) return@LaunchedEffect
         while (true) {
             viewModel.tick()
-            delay(200L)
+            delay(100L)
         }
     }
 
@@ -293,6 +293,30 @@ private fun CameraScreenContent(
                 },
             ) {
                 FocusRing()
+            }
+            // 倒计时拍照：取景中央大号倒计时数字
+            AnimatedVisibility(
+                visible = state.isCountingDown,
+                enter = fadeIn(CameraMotion.fastTween()) +
+                    scaleIn(initialScale = 1.25f, animationSpec = CameraMotion.SettleSpring),
+                exit = fadeOut(CameraMotion.fastTween()) +
+                    scaleOut(targetScale = 0.85f, animationSpec = CameraMotion.fastTween()),
+                modifier = Modifier.align(Alignment.Center),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(112.dp)
+                        .background(Color(0x99000000), CircleShape)
+                        .border(2.dp, palette.accent, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = state.countdownSecondsLeft.toString(),
+                        style = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = "tnum"),
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                    )
+                }
             }
             AnimatedVisibility(
                 visible = !state.cameraReady && state.cameraError == null,
@@ -627,6 +651,15 @@ private fun RecordingPill(state: CameraUiState, modifier: Modifier = Modifier) {
             fontWeight = FontWeight.SemiBold,
             color = Color.White,
         )
+        val remaining = state.remainingText
+        if (remaining != null) {
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = remaining,
+                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                color = Color.White.copy(alpha = 0.75f),
+            )
+        }
     }
 }
 
@@ -931,7 +964,7 @@ private fun ShutterButton(
         label = "shutterAlpha",
     )
     val onClickLabel = when (action) {
-        ShutterAction.TAKE_PHOTO -> "拍照"
+        ShutterAction.TAKE_PHOTO -> if (state.isCountingDown) "取消倒计时" else "拍照"
         ShutterAction.START_VIDEO -> "开始录像"
         ShutterAction.STOP_VIDEO -> "停止录像并保存"
         ShutterAction.NONE -> null

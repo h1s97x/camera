@@ -55,7 +55,7 @@ object ZoomPolicy {
         return if (abs(r - rounded) < 0.05f) "${rounded}x" else String.format(Locale.US, "%.1fx", r)
     }
 
-    /** 快捷变焦档位：超广角（若可用）+ 1x + 2x（若最大变焦足够）。 */
+    /** 快捷变焦档位：超广角（若可用）+ 1x + 2x + 5x（按设备最大变焦能力逐级加入）。 */
     fun presets(minRatio: Float, maxRatio: Float): List<Float> {
         val lo = sanitize(minRatio)
         val hi = maxOf(lo, sanitize(maxRatio))
@@ -63,6 +63,7 @@ object ZoomPolicy {
         if (lo < 0.95f) result += lo
         result += 1f
         if (hi >= 2f) result += 2f
+        if (hi >= 5f) result += 5f
         return result.map { clamp(it, lo, hi) }.distinct()
     }
 

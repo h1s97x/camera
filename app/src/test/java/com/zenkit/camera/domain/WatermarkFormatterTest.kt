@@ -25,4 +25,15 @@ class WatermarkFormatterTest {
         val text = WatermarkFormatter.format(millis, shanghai)
         assertEquals("1970年1月1日 周四 08:05", text.datetime)
     }
+
+    @Test
+    fun customTitleOverridesDefaultAndIsSanitized() {
+        val millis = 0L
+        assertEquals("我的相机", WatermarkFormatter.format(millis, shanghai, "  我的相机 ").title)
+        assertEquals("相机", WatermarkFormatter.format(millis, shanghai, "   ").title)
+        assertEquals("第一行 第二行", WatermarkFormatter.sanitizeTitle("第一行\n第二行"))
+        assertEquals("相机", WatermarkFormatter.sanitizeTitle(""))
+        val long = "一".repeat(30)
+        assertEquals(WatermarkFormatter.MAX_TITLE_LENGTH, WatermarkFormatter.sanitizeTitle(long).length)
+    }
 }

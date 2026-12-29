@@ -491,7 +491,7 @@ class CameraViewModelTest {
 
         controller.listener!!.onZoomChanged(2.05f, 0.6f, 5f)
         assertEquals(2f, viewModel.state.value.selectedPreset)
-        assertEquals(listOf(0.6f, 1f, 2f), viewModel.state.value.zoomPresets)
+        assertEquals(listOf(0.6f, 1f, 2f, 5f), viewModel.state.value.zoomPresets)
         assertEquals("2.0x", viewModel.state.value.zoomLabel)
     }
 
@@ -525,6 +525,17 @@ class CameraViewModelTest {
         // 相同取值不重复保存
         viewModel.setGridEnabled(true)
         assertEquals(4, preferences.settingsSaves)
+    }
+
+    @Test
+    fun watermarkTitlePersistsForwardsAndIsTruncated() {
+        viewModel.setWatermarkTitle("我的相机")
+        assertEquals("我的相机", viewModel.state.value.settings.watermarkTitle)
+        assertEquals("我的相机", preferences.settings.watermarkTitle)
+        assertEquals("我的相机", controller.receivedSettings?.watermarkTitle)
+
+        viewModel.setWatermarkTitle("一二三四五六七八九十甲乙丙")
+        assertEquals(12, viewModel.state.value.settings.watermarkTitle.length)
     }
 
     @Test
@@ -607,6 +618,88 @@ class CameraViewModelTest {
 
         assertEquals(listOf("startRecording:true"), controller.calls)
         assertNull(exactSpaceVm.state.value.message)
+    }
+
+    @Test
+    fun recordingShowsRemainingRecordableTimeAndClearsAfterFinalize() {
+        val mb = 1024L * 1024L
+        val spaceVm = CameraViewModel(
+            controller,
+            FakePreferences(),
+            availableBytes = { 400L * mb },
+        ) { now }
+        bindFullCamera(controller)
+        spaceVm.selectMode(CaptureMode.VIDEO)
+        spaceVm.onShutterClick(audioEnabled = true)
+        controller.listener!!.onVideoStarted()
+
+        assertEquals(200_000L, spaceVm.state.value.remainingMs)
+        assertEquals("剩余 03:20", spaceVm.state.value.remainingText)
+
+        now = 2_000L
+        spaceVm.tick()
+        assertEquals(200_000L, spaceVm.state.value.remainingMs)
+        assertEquals(1_000L, spaceVm.state.value.elapsedMs)
+
+        controller.listener!!.onVideoFinalized(VIDEO_CAPTURE, null)
+        assertNull(spaceVm.state.value.remainingMs)
+        assertNull(spaceVm.state.value.remainingText)
+    }
+
+    @Test
+    fun countdownPhotoDelaysCaptureAndSecondTapCancels() {
+        val prefs = FakePreferences(settings = CameraSettings(countdownSeconds = 3))
+        val vm = CameraViewModel(controller, prefs) { now }
+        bindFullCamera(controller)
+        controller.calls.clear()
+
+        vm.onShutterClick(audioEnabled = true)
+        assertTrue(controller.calls.isEmpty())
+        assertTrue(vm.state.value.isCountingDown)
+        assertEquals(3, vm.state.value.countdownSecondsLeft)
+
+        now = 2_200L
+        vm.tick()
+        assertEquals(2, vm.state.value.countdownSecondsLeft)
+        now = 3_100L
+        vm.tick()
+        assertEquals(1, vm.state.value.countdownSecondsLeft)
+        now = 4_000L
+        vm.tick()
+        assertFalse(vm.state.value.isCountingDown)
+        assertEquals(listOf("takePhoto"), controller.calls)
+
+        // 倒计时中再按一次快门：取消，不拍照
+        controller.calls.clear()
+        now = 5_000L
+        vm.onShutterClick(audioEnabled = true)
+        assertTrue(vm.state.value.isCountingDown)
+        vm.onShutterClick(audioEnabled = true)
+        assertFalse(vm.state.value.isCountingDown)
+        now = 20_000L
+        vm.tick()
+        assertTrue(controller.calls.isEmpty())
+    }
+
+    @Test
+    fun countdownCancelledWhenSwitchingModeAndSettingValidatesOptions() {
+        val prefs = FakePreferences(settings = CameraSettings(countdownSeconds = 10))
+        val vm = CameraViewModel(controller, prefs) { now }
+        bindFullCamera(controller)
+        vm.onShutterClick(audioEnabled = true)
+        assertTrue(vm.state.value.isCountingDown)
+
+        vm.selectMode(CaptureMode.VIDEO)
+        assertFalse(vm.state.value.isCountingDown)
+        controller.calls.clear()
+        now = 100_000L
+        vm.tick()
+        assertTrue(controller.calls.isEmpty())
+
+        vm.setCountdownSeconds(7)
+        assertEquals(10, vm.state.value.settings.countdownSeconds)
+        vm.setCountdownSeconds(3)
+        assertEquals(3, vm.state.value.settings.countdownSeconds)
     }
 
     @Test

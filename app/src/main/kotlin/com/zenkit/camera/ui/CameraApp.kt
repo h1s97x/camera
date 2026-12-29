@@ -186,7 +186,9 @@ private fun CameraContent(
                 settings = state.settings,
                 onPhotoQuality = viewModel::setPhotoQuality,
                 onVideoQuality = viewModel::setVideoQuality,
+                onCountdown = viewModel::setCountdownSeconds,
                 onWatermark = viewModel::setWatermarkEnabled,
+                onWatermarkTitle = viewModel::setWatermarkTitle,
                 onGrid = viewModel::setGridEnabled,
                 onDismiss = viewModel::closeSettings,
             )

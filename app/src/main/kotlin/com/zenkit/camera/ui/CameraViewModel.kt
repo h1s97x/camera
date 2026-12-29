@@ -9,6 +9,7 @@ import com.zenkit.camera.camera.CameraController
 import com.zenkit.camera.domain.CameraLens
 import com.zenkit.camera.domain.CameraPreferences
 import com.zenkit.camera.domain.CameraSettings
+import com.zenkit.camera.domain.COUNTDOWN_OPTIONS
 import com.zenkit.camera.domain.CaptureMode
 import com.zenkit.camera.domain.FlashMode
 import com.zenkit.camera.domain.LastCapture
@@ -19,6 +20,7 @@ import com.zenkit.camera.domain.RecordingTimer
 import com.zenkit.camera.domain.SecondaryAction
 import com.zenkit.camera.domain.ShutterAction
 import com.zenkit.camera.domain.VideoQuality
+import com.zenkit.camera.domain.WatermarkFormatter
 import com.zenkit.camera.domain.ZoomPolicy
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -45,6 +47,7 @@ class CameraViewModel(
     val state: StateFlow<CameraUiState> = _state.asStateFlow()
 
     private var timer = RecordingTimer()
+    private var countdownEndsAt: Long? = null
 
     init {
         controller.listener = this
@@ -69,6 +72,7 @@ class CameraViewModel(
     fun switchLens() {
         val current = _state.value
         if (!current.canSwitchLens) return
+        cancelCountdown()
         val target = current.lens.toggled()
         _state.update { it.copy(lens = target, zoomRatio = 1f) }
         controller.setLens(target)
@@ -77,6 +81,7 @@ class CameraViewModel(
     fun selectMode(mode: CaptureMode) {
         val current = _state.value
         if (!current.canSwitchMode || current.mode == mode) return
+        cancelCountdown()
         _state.update { it.copy(mode = mode) }
         applyFlashAndTorch(current.flashMode, mode)
         controller.setCaptureMode(mode)
@@ -85,7 +90,14 @@ class CameraViewModel(
     /** 快门键。[audioEnabled] 为 false 时仍可静音录像，并提示一次。 */
     fun onShutterClick(audioEnabled: Boolean) {
         when (_state.value.shutterAction) {
-            ShutterAction.TAKE_PHOTO -> controller.takePhoto()
+            ShutterAction.TAKE_PHOTO -> {
+                if (countdownEndsAt != null) {
+                    cancelCountdown()
+                } else {
+                    val seconds = _state.value.settings.countdownSeconds
+                    if (seconds > 0) startCountdown(seconds) else controller.takePhoto()
+                }
+            }
             ShutterAction.START_VIDEO -> {
                 val quality = _state.value.settings.videoQuality
                 if (!RecordingStoragePolicy.canStartRecording(availableBytes(), quality)) {
@@ -131,13 +143,31 @@ class CameraViewModel(
         controller.focus(x, y)
     }
 
-    /** 录像计时刷新，由界面在录制期间周期调用。 */
+    /** 倒计时与录像计时 / 剩余可录时长刷新，由界面在倒计时或录制期间周期调用。 */
     fun tick() {
+        val endsAt = countdownEndsAt
+        if (endsAt != null) {
+            val remaining = endsAt - elapsedClock()
+            if (remaining <= 0L) {
+                countdownEndsAt = null
+                _state.update { it.copy(countdownSecondsLeft = 0) }
+                controller.takePhoto()
+            } else {
+                val left = ((remaining + 999L) / 1000L).toInt()
+                if (left != _state.value.countdownSecondsLeft) {
+                    _state.update { it.copy(countdownSecondsLeft = left) }
+                }
+            }
+        }
         val current = _state.value
-        if (current.recording != RecordingStatus.RECORDING) return
+        if (current.recording == RecordingStatus.IDLE) return
         val elapsed = timer.elapsed(elapsedClock())
-        if (elapsed != current.elapsedMs) {
-            _state.update { it.copy(elapsedMs = elapsed) }
+        val remaining = RecordingStoragePolicy.remainingRecordableMs(
+            availableBytes(),
+            current.settings.videoQuality,
+        )
+        if (elapsed != current.elapsedMs || remaining != current.remainingMs) {
+            _state.update { it.copy(elapsedMs = elapsed, remainingMs = remaining) }
         }
     }
 
@@ -156,7 +186,16 @@ class CameraViewModel(
 
     fun setWatermarkEnabled(enabled: Boolean) = updateSettings { it.copy(watermarkEnabled = enabled) }
 
+    fun setWatermarkTitle(title: String) = updateSettings {
+        it.copy(watermarkTitle = title.take(WatermarkFormatter.MAX_TITLE_LENGTH))
+    }
+
     fun setGridEnabled(enabled: Boolean) = updateSettings { it.copy(gridEnabled = enabled) }
+
+    fun setCountdownSeconds(seconds: Int) {
+        if (seconds !in COUNTDOWN_OPTIONS) return
+        updateSettings { it.copy(countdownSeconds = seconds) }
+    }
 
     fun openPreview() {
         if (_state.value.lastCapture == null) return
@@ -218,7 +257,13 @@ class CameraViewModel(
     override fun onVideoStarted() {
         val now = elapsedClock()
         timer = RecordingTimer().start(now)
-        _state.update { it.copy(recording = RecordingStatus.RECORDING, elapsedMs = 0L) }
+        val remaining = RecordingStoragePolicy.remainingRecordableMs(
+            availableBytes(),
+            _state.value.settings.videoQuality,
+        )
+        _state.update {
+            it.copy(recording = RecordingStatus.RECORDING, elapsedMs = 0L, remainingMs = remaining)
+        }
     }
 
     override fun onVideoPaused() {
@@ -241,6 +286,7 @@ class CameraViewModel(
                 it.copy(
                     recording = RecordingStatus.IDLE,
                     elapsedMs = 0L,
+                    remainingMs = null,
                     lastCapture = capture,
                     message = errorMessage ?: "视频已保存到系统相册",
                 )
@@ -250,6 +296,7 @@ class CameraViewModel(
                 it.copy(
                     recording = RecordingStatus.IDLE,
                     elapsedMs = 0L,
+                    remainingMs = null,
                     message = errorMessage ?: "录像未保存",
                 )
             }
@@ -261,6 +308,18 @@ class CameraViewModel(
     }
 
     // ---------- 内部 ----------
+
+    private fun startCountdown(seconds: Int) {
+        val totalMs = seconds * 1000L
+        countdownEndsAt = elapsedClock() + totalMs
+        _state.update { it.copy(countdownSecondsLeft = seconds) }
+    }
+
+    private fun cancelCountdown() {
+        if (countdownEndsAt == null) return
+        countdownEndsAt = null
+        _state.update { it.copy(countdownSecondsLeft = 0) }
+    }
 
     private fun applyFlashAndTorch(flash: FlashMode, mode: CaptureMode) {
         controller.setFlash(flash)

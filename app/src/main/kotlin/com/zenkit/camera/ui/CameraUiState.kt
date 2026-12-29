@@ -20,6 +20,10 @@ data class CameraUiState(
     val flashMode: FlashMode = FlashMode.OFF,
     val recording: RecordingStatus = RecordingStatus.IDLE,
     val elapsedMs: Long = 0L,
+    /** 录像中按剩余存储估算的可录时长（毫秒）；未录像时为 null。 */
+    val remainingMs: Long? = null,
+    /** 倒计时拍照剩余秒数；0 表示未在倒计时。 */
+    val countdownSecondsLeft: Int = 0,
     val photoBusy: Boolean = false,
     val zoomRatio: Float = 1f,
     val minZoomRatio: Float = 1f,
@@ -66,8 +70,15 @@ data class CameraUiState(
     val timerText: String
         get() = RecordingTimer.formatDuration(elapsedMs)
 
+    /** 录制中剩余可录时长文案，如「剩余 03:20」；空闲时为 null。 */
+    val remainingText: String?
+        get() = remainingMs?.let { "剩余 ${RecordingTimer.formatDuration(it)}" }
+
     val isRecording: Boolean
         get() = recording != RecordingStatus.IDLE
+
+    val isCountingDown: Boolean
+        get() = countdownSecondsLeft > 0
 
     /** 正在录像或暂停时锁定镜头切换 / 模式切换 / 设置入口。 */
     val controlsLocked: Boolean
