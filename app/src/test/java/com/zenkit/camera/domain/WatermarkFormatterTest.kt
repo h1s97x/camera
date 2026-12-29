@@ -52,6 +52,24 @@ class WatermarkFormatterTest {
     }
 
     @Test
+    fun limitTitleCountsCodePointsWithoutSplittingEmoji() {
+        assertEquals("短标题", WatermarkFormatter.limitTitle("短标题"))
+        val boundary = "一二三四五六七八九十甲😀" // 11 个汉字 + 1 个 emoji = 12 个码点（13 个 UTF-16 字符）
+        assertEquals(boundary, WatermarkFormatter.limitTitle(boundary))
+        assertEquals(boundary, WatermarkFormatter.limitTitle(boundary + "乙"))
+        assertEquals("😀".repeat(WatermarkFormatter.MAX_TITLE_LENGTH), WatermarkFormatter.limitTitle("😀".repeat(13)))
+    }
+
+    @Test
+    fun sanitizeTitleKeepsSurrogatePairsIntact() {
+        val title = "一二三四五六七八九十甲😀"
+        assertEquals(title, WatermarkFormatter.sanitizeTitle(title))
+        val truncated = WatermarkFormatter.sanitizeTitle("$title 乙")
+        assertEquals(title, truncated)
+        assertEquals(13, truncated.length)
+    }
+
+    @Test
     fun customTitleIsUsedInFormattedText() {
         val text = WatermarkFormatter.format(0L, shanghai, " 旅行 ")
         assertEquals("旅行", text.title)

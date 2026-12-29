@@ -71,6 +71,14 @@ class SettingsCodecTest {
     }
 
     @Test
+    fun overlongStoredTitleWithEmojiTruncatesByCodePoints() {
+        val decoded = SettingsCodec.decode("v1|wt=${"😀".repeat(14)}")
+        assertEquals("😀".repeat(WatermarkFormatter.MAX_TITLE_LENGTH), decoded.watermarkTitle)
+        val boundary = "一二三四五六七八九十甲😀"
+        assertEquals(boundary, SettingsCodec.decode("v1|wt=$boundary").watermarkTitle)
+    }
+
+    @Test
     fun countdownOnlyAcceptsKnownOptions() {
         assertEquals(0, SettingsCodec.decode("v1|cd=0").countdownSeconds)
         assertEquals(3, SettingsCodec.decode("v1|cd=3").countdownSeconds)

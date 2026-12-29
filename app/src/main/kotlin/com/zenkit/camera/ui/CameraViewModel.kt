@@ -203,8 +203,10 @@ class CameraViewModel(
     fun setWatermarkEnabled(enabled: Boolean) = updateSettings { it.copy(watermarkEnabled = enabled) }
 
     fun setWatermarkTitle(title: String) = updateSettings {
-        // 输入框单行显示：粘贴进来的换行 / 制表符折成空格，并按最大长度截断
-        val cleaned = title.replace(Regex("[\\r\\n\\t]"), " ").take(WatermarkFormatter.MAX_TITLE_LENGTH)
+        // 输入框单行显示：粘贴进来的换行 / 制表符折成空格，并按最大长度截断（按码点，避免切坏 emoji）
+        val cleaned = WatermarkFormatter.limitTitle(
+            title.replace(Regex("[\\r\\n\\t]"), " "),
+        )
         it.copy(watermarkTitle = cleaned)
     }
 

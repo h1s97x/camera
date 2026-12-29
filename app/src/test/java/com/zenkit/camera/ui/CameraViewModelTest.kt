@@ -560,6 +560,19 @@ class CameraViewModelTest {
     }
 
     @Test
+    fun watermarkTitleTruncationKeepsEmojiIntact() {
+        val boundary = "一二三四五六七八九十甲😀"
+        viewModel.setWatermarkTitle(boundary)
+        assertEquals(boundary, viewModel.state.value.settings.watermarkTitle)
+        assertEquals(boundary, preferences.settings.watermarkTitle)
+        assertEquals(boundary, controller.receivedSettings?.watermarkTitle)
+
+        viewModel.setWatermarkTitle("$boundary 乙")
+        assertEquals(boundary, viewModel.state.value.settings.watermarkTitle)
+        assertEquals(boundary, preferences.settings.watermarkTitle)
+    }
+
+    @Test
     fun settingsPanelOpensOnlyWhenCameraReadyAndIdle() {
         assertFalse(viewModel.state.value.canOpenSettings)
         viewModel.openSettings()
