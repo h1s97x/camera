@@ -467,6 +467,14 @@ class CameraXController(
         photoInFlight = false
         listener?.onPhotoBusyChanged(false)
         listener?.onPhotoFailed(message)
+        if (pendingRebind) {
+            pendingRebind = false
+            cameraProvider?.let { provider ->
+                if (recording == null && lifecycleOwner != null && previewView != null) {
+                    bindCamera(provider)
+                }
+            }
+        }
     }
 
     private fun readJpegBytes(image: ImageProxy): ByteArray? {
