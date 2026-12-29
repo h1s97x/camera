@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -133,7 +134,7 @@ fun SettingsSheet(
                     }
                     Box(
                         modifier = Modifier
-                            .height(36.dp)
+                            .heightIn(min = 36.dp)
                             .pressBounce(doneInteraction, pressedScale = 0.94f)
                             .clip(CameraShapes.Pill)
                             .background(palette.accentSoft)
@@ -146,7 +147,7 @@ fun SettingsSheet(
                                     onDismiss()
                                 },
                             )
-                            .padding(horizontal = 18.dp),
+                            .padding(horizontal = 18.dp, vertical = 6.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -222,7 +223,7 @@ fun CameraSegmented(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .height(40.dp)
+                    .heightIn(min = 40.dp)
                     .pressBounce(interaction, pressedScale = 0.95f)
                     .clip(CameraShapes.Segment)
                     .background(background)
@@ -239,7 +240,8 @@ fun CameraSegmented(
                             }
                         },
                     )
-                    .semantics { this.selected = selected },
+                    .semantics { this.selected = selected }
+                    .padding(horizontal = 4.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -248,7 +250,7 @@ fun CameraSegmented(
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                     color = contentColor,
                     textAlign = TextAlign.Center,
-                    maxLines = 1,
+                    maxLines = 2,
                 )
             }
         }
@@ -371,7 +373,7 @@ fun CameraPillButton(
     val interaction = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
-            .height(height)
+            .heightIn(min = height)
             .pressBounce(interaction, pressedScale = 0.95f)
             .clip(CameraShapes.Pill)
             .background(if (primary) palette.accent else palette.surfaceAlt)
@@ -387,7 +389,8 @@ fun CameraPillButton(
                     onClick()
                 },
             )
-            .padding(contentPadding),
+            .padding(contentPadding)
+            .padding(vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -395,7 +398,8 @@ fun CameraPillButton(
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.SemiBold,
             color = if (primary) palette.onAccent else palette.onAccentSoft,
-            maxLines = 1,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
         )
     }
 }

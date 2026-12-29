@@ -17,10 +17,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -98,7 +101,9 @@ fun PermissionScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .systemBarsPadding()
-                .padding(horizontal = 28.dp),
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 28.dp)
+                .padding(vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
@@ -175,7 +180,7 @@ fun PermissionScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth(0.76f)
-                            .height(52.dp)
+                            .heightIn(min = 52.dp)
                             .pressBounce(requestInteraction, pressedScale = 0.95f)
                             .shadow(
                                 elevation = 12.dp,
@@ -194,7 +199,8 @@ fun PermissionScreen(
                                     haptics.tick()
                                     if (permanentlyDenied) onOpenSettings() else onRequest()
                                 },
-                            ),
+                            )
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
@@ -207,7 +213,7 @@ fun PermissionScreen(
                             lineHeight = 22.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = palette.onAccent,
-                            maxLines = 1,
+                            textAlign = TextAlign.Center,
                         )
                     }
                 }
@@ -225,7 +231,7 @@ fun PermissionScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth(0.76f)
-                                .height(46.dp)
+                                .heightIn(min = 46.dp)
                                 .pressBounce(settingsInteraction, pressedScale = 0.95f)
                                 .clip(CameraShapes.Pill)
                                 .background(palette.surface)
@@ -238,13 +244,15 @@ fun PermissionScreen(
                                         haptics.tick()
                                         onOpenSettings()
                                     },
-                                ),
+                                )
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 text = "前往系统设置开启权限",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = palette.onAccentSoft,
+                                textAlign = TextAlign.Center,
                             )
                         }
                     }
