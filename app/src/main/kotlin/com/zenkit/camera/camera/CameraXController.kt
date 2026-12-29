@@ -41,6 +41,7 @@ import com.zenkit.camera.domain.PhotoNaming
 import com.zenkit.camera.domain.VideoQuality
 import com.zenkit.camera.domain.ZoomPolicy
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
@@ -90,10 +91,13 @@ class CameraXController(
     private var maxZoomRatio = 1f
     private var photoInFlight = false
     private var pendingRebind = false
+    @Volatile
+    private var released = false
     private var pendingZoom: Float? = null
 
     /** 绑定预览；需在主线程调用。重复调用会重新绑定当前 [PreviewView]。 */
     override fun attach(owner: LifecycleOwner, view: PreviewView) {
+        if (released) return
         lifecycleOwner = owner
         previewView = view
         view.implementationMode = PreviewView.ImplementationMode.COMPATIBLE
@@ -130,6 +134,8 @@ class CameraXController(
 
     /** 释放监听与绑定，关闭后处理线程池，进程内不再使用该实例。 */
     override fun release() {
+        if (released) return
+        released = true
         detach()
         listener = null
         ioExecutor.shutdown()
@@ -137,6 +143,7 @@ class CameraXController(
 
     /** 打开相机失败后由界面「重试」按钮触发：重新初始化或重新绑定。 */
     override fun retry() {
+        if (released) return
         val owner = lifecycleOwner ?: return
         val view = previewView ?: return
         val provider = cameraProvider
@@ -216,6 +223,7 @@ class CameraXController(
     }
 
     override fun takePhoto() {
+        if (released) return
         val capture = imageCapture
         if (capture == null) {
             listener?.onPhotoFailed("相机尚未就绪，请稍候再试")
@@ -231,39 +239,49 @@ class CameraXController(
                 val rotation = image.imageInfo.rotationDegrees
                 val bytes = readJpegBytes(image)
                 image.close()
+                if (released) {
+                    photoInFlight = false
+                    return
+                }
                 if (bytes == null) {
                     finishPhotoFailure("照片数据读取失败")
                     return
                 }
-                ioExecutor.execute {
-                    val result = runCatching {
-                        photoSaver.processAndSave(
-                            jpegBytes = bytes,
-                            rotationDegrees = rotation,
-                            quality = settingsSnapshot.photoQuality,
-                            watermarkEnabled = settingsSnapshot.watermarkEnabled,
-                            watermarkTitle = settingsSnapshot.watermarkTitle,
-                            watermarkPosition = settingsSnapshot.watermarkPosition,
-                            takenAtMs = takenAtMs,
-                        )
-                    }
-                    mainExecutor.execute {
-                        photoInFlight = false
-                        listener?.onPhotoBusyChanged(false)
-                        result.onSuccess { saved ->
-                            listener?.onPhotoSaved(saved)
-                        }.onFailure { error ->
-                            listener?.onPhotoFailed("照片保存失败：${error.message ?: "未知错误"}")
+                try {
+                    ioExecutor.execute {
+                        val result = runCatching {
+                            photoSaver.processAndSave(
+                                jpegBytes = bytes,
+                                rotationDegrees = rotation,
+                                quality = settingsSnapshot.photoQuality,
+                                watermarkEnabled = settingsSnapshot.watermarkEnabled,
+                                watermarkTitle = settingsSnapshot.watermarkTitle,
+                                watermarkPosition = settingsSnapshot.watermarkPosition,
+                                takenAtMs = takenAtMs,
+                            )
                         }
-                        if (pendingRebind) {
-                            pendingRebind = false
-                            cameraProvider?.let { provider ->
-                                if (recording == null && lifecycleOwner != null && previewView != null) {
-                                    bindCamera(provider)
+                        mainExecutor.execute {
+                            photoInFlight = false
+                            if (released) return@execute
+                            listener?.onPhotoBusyChanged(false)
+                            result.onSuccess { saved ->
+                                listener?.onPhotoSaved(saved)
+                            }.onFailure { error ->
+                                listener?.onPhotoFailed("照片保存失败：${error.message ?: "未知错误"}")
+                            }
+                            if (pendingRebind) {
+                                pendingRebind = false
+                                cameraProvider?.let { provider ->
+                                    if (recording == null && lifecycleOwner != null && previewView != null) {
+                                        bindCamera(provider)
+                                    }
                                 }
                             }
                         }
                     }
+                } catch (error: RejectedExecutionException) {
+                    // 页面销毁后控制器已释放、IO 线程池已关闭，忽略迟到的拍照回调
+                    photoInFlight = false
                 }
             }
 
