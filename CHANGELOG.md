@@ -18,8 +18,14 @@ The format is based on Keep a Changelog.
 - 桌面长按快捷方式：`res/xml/shortcuts.xml` 提供「拍照」「录像」两项静态快捷方式，`MainActivity` 改为 `singleTop` 并通过 `LaunchAction` 在启动 / 复用时切到对应模式。
 - 主题图标单色层：新增 `drawable/ic_launcher_monochrome.xml` 与 `mipmap-anydpi-v33` 自适应图标，接入 API 33+ `<monochrome>` 图层，v26 基础图标不变。
 
+- 视频预览倍速：底部控制条新增倍速按钮，按 1x → 1.5x → 2x 循环切换并同步到播放器，暂停状态下切换保持暂停；新增 `PlaybackSpeed` 策略（3 个单测）。
+- 单测补齐：`SettingsCodec` / `LastCaptureCodec` / `RecordingTimer` / `ZoomPolicy` / `PermissionPolicy` / `RecordingStoragePolicy` / `WatermarkFormatter` / `ShutterPolicy` / `PhotoNaming` / `LaunchAction` 与 `CameraViewModel` 补充边界与异常场景测试，单测总数 74 → 111。
+
 ### Fixed
 
+- 倒计时拍照在打开设置 / 预览、退到后台或相机不可用时自动取消，避免在面板后方或后台意外触发拍照；`CameraViewModel.cancelCountdown` 改为公开并在 `CameraScreen` 生命周期 `ON_STOP` 调用。
+- 水印标题输入过滤换行 / 制表符（折为空格），`SettingsCodec` 解码时对超长标题截断到 12 字，避免异常存储值撑破界面。
+- 拍照失败后补做挂起的相机重绑定（`CameraXController.finishPhotoFailure` 与成功路径一致处理 `pendingRebind`）。
 - 录像中按返回键不再直接退出：改为弹出「结束录制并保存？」确认框（录制中或暂停中均触发，可选「结束并保存」或「继续录制」），录像结束后确认框自动收起；新增 `CameraViewModel.stopRecording()`，仅在录制 / 暂停态生效，空闲时忽略，新增 1 个单测。
 - 权限被永久拒绝后仍可前往系统设置：记录是否曾发起过权限申请，并结合 `shouldShowRequestPermissionRationale` 判定永久拒绝；永久拒绝时主按钮直接变为「前往系统设置开启权限」并跳转应用详情页，不再重复弹窗无效的授权申请（`PermissionPolicy.required` / `isPermanentlyDenied`，新增 2 个单测）。
 
@@ -62,4 +68,5 @@ The format is based on Keep a Changelog.
 
 ### Changed
 
+- 变焦倍率标签取整判断：`ZoomPolicy.formatLabel` 按四舍五入后的整数判断是否 ≥10 倍，避免 9.96x 显示为「10.0x」（现显示「10x」）。
 - 应用图标由占位矢量图标替换为 ZenKit v2 统一相机图标（key=`camera`）：`zenkit-app-icons-v2/png/camera-foreground.png` / `camera-background.png` 重命名放入 `mipmap-xxxhdpi/` 作为 Adaptive Icon 前景 / 背景层，`mipmap-anydpi-v26/ic_launcher.xml` 与 `ic_launcher_round.xml` 改为引用 `@mipmap/ic_launcher_foreground` / `@mipmap/ic_launcher_background`，并由 `camera.png` 缩放生成 mdpi–xxxhdpi 的 `ic_launcher.png` / `ic_launcher_round.png` 传统图标兜底；删除占位用的 `drawable/ic_launcher_foreground.xml` / `ic_launcher_background.xml`。
