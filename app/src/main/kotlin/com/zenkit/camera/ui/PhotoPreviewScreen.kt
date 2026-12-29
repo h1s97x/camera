@@ -37,6 +37,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -59,6 +60,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.zenkit.camera.data.MediaPreviewLoader
 import com.zenkit.camera.domain.LastCapture
 import com.zenkit.camera.domain.MediaKind
@@ -309,13 +313,29 @@ private fun VideoContent(capture: LastCapture) {
 
     // 播放中周期同步当前进度；暂停 / 拖动时不覆盖滑块
     LaunchedEffect(ready, playing, failed) {
-        if (!ready || failed) return@LaunchedEffect
-        while (true) {
-            if (playing && scrubMs == null) {
+        if (!ready || failed || !playing) return@LaunchedEffect
+        while (playing) {
+            if (scrubMs == null) {
                 videoView?.let { view -> positionMs = view.currentPosition }
             }
             delay(150L)
         }
+    }
+
+    // 退到后台或锁屏时暂停播放并同步界面状态，避免 VideoView 在后台继续出声
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                val view = videoView
+                if (view != null && view.isPlaying) {
+                    runCatching { view.pause() }
+                    playing = false
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     val togglePlayback: () -> Unit = {
