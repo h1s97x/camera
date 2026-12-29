@@ -14,6 +14,7 @@ import com.zenkit.camera.domain.FlashMode
 import com.zenkit.camera.domain.LastCapture
 import com.zenkit.camera.domain.PhotoQuality
 import com.zenkit.camera.domain.RecordingStatus
+import com.zenkit.camera.domain.RecordingStoragePolicy
 import com.zenkit.camera.domain.RecordingTimer
 import com.zenkit.camera.domain.SecondaryAction
 import com.zenkit.camera.domain.ShutterAction
@@ -26,11 +27,12 @@ import kotlinx.coroutines.flow.update
 
 /**
  * 相机页 ViewModel：把引擎回调归并成 [CameraUiState]，并把用户操作翻译为引擎调用。
- * 构造参数可注入假引擎 / 内存偏好 / 单调时钟，便于 JVM 单测同步驱动。
+ * 构造参数可注入假引擎 / 内存偏好 / 可用存储空间 / 单调时钟，便于 JVM 单测同步驱动。
  */
 class CameraViewModel(
     private val controller: CameraController,
     private val preferences: CameraPreferences,
+    private val availableBytes: () -> Long = { Long.MAX_VALUE },
     private val elapsedClock: () -> Long = { System.nanoTime() / 1_000_000L },
 ) : ViewModel(), CameraController.Listener {
 
@@ -85,8 +87,13 @@ class CameraViewModel(
         when (_state.value.shutterAction) {
             ShutterAction.TAKE_PHOTO -> controller.takePhoto()
             ShutterAction.START_VIDEO -> {
-                if (!audioEnabled) postMessage("未授予麦克风权限，将录制无声视频")
-                controller.startRecording(audioEnabled)
+                val quality = _state.value.settings.videoQuality
+                if (!RecordingStoragePolicy.canStartRecording(availableBytes(), quality)) {
+                    postMessage(RecordingStoragePolicy.shortageMessage(quality))
+                } else {
+                    if (!audioEnabled) postMessage("未授予麦克风权限，将录制无声视频")
+                    controller.startRecording(audioEnabled)
+                }
             }
             ShutterAction.STOP_VIDEO -> stopRecording()
             ShutterAction.NONE -> Unit
@@ -274,9 +281,13 @@ class CameraViewModel(
     }
 
     companion object {
-        fun factory(controller: CameraController, preferences: CameraPreferences): ViewModelProvider.Factory =
+        fun factory(
+            controller: CameraController,
+            preferences: CameraPreferences,
+            availableBytes: () -> Long = { Long.MAX_VALUE },
+        ): ViewModelProvider.Factory =
             viewModelFactory {
-                initializer { CameraViewModel(controller, preferences) }
+                initializer { CameraViewModel(controller, preferences, availableBytes) }
             }
     }
 }

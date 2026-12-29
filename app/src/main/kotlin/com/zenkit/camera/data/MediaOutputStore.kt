@@ -37,6 +37,15 @@ class MediaOutputStore(
         )
     }
 
+    /**
+     * 相册输出所在外部存储的可用字节数，供录像前检查剩余空间。
+     * 取不到时返回 [Long.MAX_VALUE]，交给 CameraX 在写入阶段处理失败。
+     */
+    fun availableBytes(): Long {
+        val dir = context.getExternalFilesDir(null) ?: context.filesDir
+        return runCatching { dir.usableSpace }.getOrDefault(Long.MAX_VALUE)
+    }
+
     fun videoOutputOptions(displayName: String, createdAtMs: Long): MediaStoreOutputOptions {
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)

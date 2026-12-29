@@ -22,7 +22,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private val viewModel: CameraViewModel by viewModels {
-        CameraViewModel.factory(controller, container.cameraStore)
+        CameraViewModel.factory(controller, container.cameraStore, container.mediaOutputStore::availableBytes)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

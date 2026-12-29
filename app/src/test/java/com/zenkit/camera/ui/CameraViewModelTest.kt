@@ -572,6 +572,44 @@ class CameraViewModelTest {
     }
 
     @Test
+    fun recordingBlockedWhenFreeSpaceIsInsufficient() {
+        bindFullCamera(controller)
+        val lowSpaceVm = CameraViewModel(
+            controller,
+            FakePreferences(),
+            availableBytes = { 150L * 1024 * 1024 },
+        ) { now }
+        lowSpaceVm.selectMode(CaptureMode.VIDEO)
+        controller.calls.clear()
+
+        lowSpaceVm.onShutterClick(audioEnabled = true)
+
+        assertTrue(controller.calls.isEmpty())
+        assertEquals(RecordingStatus.IDLE, lowSpaceVm.state.value.recording)
+        assertEquals(
+            "存储空间不足，1080P 录像至少需要 200 MB 可用空间，请清理后再试",
+            lowSpaceVm.state.value.message,
+        )
+    }
+
+    @Test
+    fun recordingStartsWhenFreeSpaceIsSufficient() {
+        val exactSpaceVm = CameraViewModel(
+            controller,
+            FakePreferences(),
+            availableBytes = { 200L * 1024 * 1024 },
+        ) { now }
+        bindFullCamera(controller)
+        exactSpaceVm.selectMode(CaptureMode.VIDEO)
+        controller.calls.clear()
+
+        exactSpaceVm.onShutterClick(audioEnabled = true)
+
+        assertEquals(listOf("startRecording:true"), controller.calls)
+        assertNull(exactSpaceVm.state.value.message)
+    }
+
+    @Test
     fun controllerErrorSurfacesAsMessage() {
         controller.listener!!.onError("当前设备不支持暂停录像")
         assertEquals("当前设备不支持暂停录像", viewModel.state.value.message)
