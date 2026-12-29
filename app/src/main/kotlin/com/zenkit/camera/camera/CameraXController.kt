@@ -128,10 +128,11 @@ class CameraXController(
         previewView = null
     }
 
-    /** 释放监听与绑定，进程内不再使用该实例。 */
+    /** 释放监听与绑定，关闭后处理线程池，进程内不再使用该实例。 */
     override fun release() {
         detach()
         listener = null
+        ioExecutor.shutdown()
     }
 
     /** 打开相机失败后由界面「重试」按钮触发：重新初始化或重新绑定。 */
