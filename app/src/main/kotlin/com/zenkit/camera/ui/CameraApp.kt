@@ -13,7 +13,9 @@ import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -121,20 +123,27 @@ private fun CameraContent(
     }
 
     Box(modifier = Modifier.fillMaxSize().background(palette.background)) {
-        if (!cameraAccess) {
-            PermissionScreen(
-                denied = denied,
-                onRequest = { permissionLauncher.launch(permissions) },
-                onOpenSettings = { openAppSettings(context) },
-            )
-        } else {
-            CameraScreen(
-                state = state,
-                controller = controller,
-                viewModel = viewModel,
-                previewLoader = previewLoader,
-                audioGranted = PermissionPolicy.canRecordAudio(grants),
-            )
+        AnimatedContent(
+            targetState = cameraAccess,
+            transitionSpec = { CameraMotion.gateEnter() togetherWith CameraMotion.gateExit() },
+            label = "cameraGate",
+            modifier = Modifier.fillMaxSize(),
+        ) { access ->
+            if (!access) {
+                PermissionScreen(
+                    denied = denied,
+                    onRequest = { permissionLauncher.launch(permissions) },
+                    onOpenSettings = { openAppSettings(context) },
+                )
+            } else {
+                CameraScreen(
+                    state = state,
+                    controller = controller,
+                    viewModel = viewModel,
+                    previewLoader = previewLoader,
+                    audioGranted = PermissionPolicy.canRecordAudio(grants),
+                )
+            }
         }
 
         val capture = state.lastCapture
