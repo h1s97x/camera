@@ -3,12 +3,18 @@ package com.zenkit.camera.ui
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color as AndroidColor
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -39,7 +45,7 @@ import com.zenkit.camera.domain.PermissionPolicy
 import com.zenkit.camera.ui.theme.CameraTheme
 import com.zenkit.camera.ui.theme.LocalCameraPalette
 
-/** 应用根界面：主题 + 权限闸门 + 取景页 + 最近拍摄预览 + Snackbar 提示。 */
+/** 应用根界面：主题 + 权限闸门 + 取景页 + 最近拍摄预览 + 设置面板 + Snackbar 提示。 */
 @Composable
 fun CameraApp(
     viewModel: CameraViewModel,
@@ -59,6 +65,8 @@ private fun CameraContent(
 ) {
     val palette = LocalCameraPalette.current
     val context = LocalContext.current
+    val activity = LocalActivity.current
+    val systemDark = isSystemInDarkTheme()
     val sdkInt = Build.VERSION.SDK_INT
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -100,6 +108,16 @@ private fun CameraContent(
 
     val cameraAccess = PermissionPolicy.hasCameraAccess(sdkInt, grants)
 
+    // 状态栏 / 导航栏图标对比度：权限页与浅色系统用深色图标，取景页相机黑场或系统深色用浅色图标
+    LaunchedEffect(activity, cameraAccess, systemDark) {
+        if (activity is ComponentActivity) {
+            val style = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT) {
+                cameraAccess || systemDark
+            }
+            activity.enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+        }
+    }
+
     Box(modifier = Modifier.fillMaxSize().background(palette.background)) {
         if (!cameraAccess) {
             PermissionScreen(
@@ -126,6 +144,17 @@ private fun CameraContent(
             )
         }
 
+        if (state.settingsVisible) {
+            SettingsSheet(
+                settings = state.settings,
+                onPhotoQuality = viewModel::setPhotoQuality,
+                onVideoQuality = viewModel::setVideoQuality,
+                onWatermark = viewModel::setWatermarkEnabled,
+                onGrid = viewModel::setGridEnabled,
+                onDismiss = viewModel::closeSettings,
+            )
+        }
+
         SnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier
@@ -137,7 +166,7 @@ private fun CameraContent(
                 snackbarData = data,
                 containerColor = palette.text,
                 contentColor = palette.background,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(14.dp),
             )
         }
     }

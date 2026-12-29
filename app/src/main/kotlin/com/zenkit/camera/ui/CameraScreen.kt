@@ -488,17 +488,6 @@ private fun CameraScreenContent(
                 )
             }
         }
-
-        if (state.settingsVisible) {
-            SettingsSheet(
-                settings = state.settings,
-                onPhotoQuality = viewModel::setPhotoQuality,
-                onVideoQuality = viewModel::setVideoQuality,
-                onWatermark = viewModel::setWatermarkEnabled,
-                onGrid = viewModel::setGridEnabled,
-                onDismiss = viewModel::closeSettings,
-            )
-        }
     }
 }
 
