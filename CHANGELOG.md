@@ -24,10 +24,11 @@ The format is based on Keep a Changelog.
 - 水印位置可选：设置面板水印开启后新增「左下 / 右下 / 左上 / 右上」四角分段选择，`CameraSettings` 新增 `watermarkPosition`（`SettingsCodec` 增加 `wp=` 字段，旧配置缺省回退左下角），`WatermarkGeometry` 计算四角布局并供 `WatermarkPainter` 使用；新增 `WatermarkPositionTest`（5 个单测）与编解码 / ViewModel 单测。
 - 照片预览缩放：照片全屏预览支持双指缩放（1x–4x）、放大后拖动查看、双击在 1x 与 2.5x 间切换；双击改为以点击位置为中心放大到 2.5x（点击点保持原位，靠边自动夹取平移范围），再次双击还原 1x；`PhotoZoomPolicy.toggle` 新增点击坐标与视图尺寸参数，新增 4 个边界单测。
 - 领域枚举契约单测：新增 `CameraModeTest` / `CameraQualityTest`（7 个单测）覆盖镜头切换、闪光灯三档循环与录像补光开关、模式文案、照片 / 视频画质标签与存储门槛递增。
-- 单测补齐：`SettingsCodec` / `LastCaptureCodec` / `RecordingTimer` / `ZoomPolicy` / `PermissionPolicy` / `RecordingStoragePolicy` / `WatermarkFormatter` / `ShutterPolicy` / `PhotoNaming` / `LaunchAction` 与 `CameraViewModel` 补充边界与异常场景测试，单测总数 74 → 163。
+- 单测补齐：`SettingsCodec` / `LastCaptureCodec` / `RecordingTimer` / `ZoomPolicy` / `PermissionPolicy` / `RecordingStoragePolicy` / `WatermarkFormatter` / `ShutterPolicy` / `PhotoNaming` / `LaunchAction` 与 `CameraViewModel` 补充边界与异常场景测试，单测总数 74 → 165。
 
 ### Fixed
 
+- 线性变焦与已存水印标题边界加固：`ZoomPolicy.ratioForLinear` 对 NaN 输入按最小 linear 处理，避免返回 NaN 倍率；`SettingsCodec.decode` 读取已存水印标题时也把控制字符折成空格再截断，防止旧数据 / 损坏配置把换行等字符带进设置状态；新增 2 个单测。
 - 预览缩放与输入清理加固：`PhotoZoomPolicy.transform` 对当前状态里的非有限偏移与非法视图尺寸按 0 处理，避免异常值导致平移边界变成 NaN、后续手势失效；水印标题清理从 `\r\n\t` 扩展到全部控制字符（`WatermarkFormatter.replaceControlChars` 供格式化与 `CameraViewModel.setWatermarkTitle` 共用）；消除视频预览读取 `playbackParams` 的非空类型冗余 Elvis 编译告警；新增 4 个单测。
 - 健壮性与边界加固：视频预览在后台才完成准备时不再自动播放出声（仅前台 `STARTED` 及以上才自动播放）；`CameraXController.takePhoto` 同步抛异常时复位拍照忙碌状态并提示失败，避免快门卡在「正在处理照片」；旧系统（Android 9 及以下）照片写入失败时清理残留半截文件；`MediaPreviewLoader` 对 `maxSize <= 0` 的非法请求直接返回 null；变焦档位圆形按钮与视频倍速按钮改为最小尺寸 + 内边距，大字体下文字不被截断。
 - 大字体或小屏设备上按钮与分段选择器文字被截断、权限引导页内容无法滚动：权限引导页主内容列改为可纵向滚动，主 / 次按钮与设置面板「完成」按钮改用最小高度 + 纵向内边距并允许文字居中换行；分段选择器与胶囊按钮允许两行显示、高度随字号自适应，避免系统字号调大后文字被裁切。
