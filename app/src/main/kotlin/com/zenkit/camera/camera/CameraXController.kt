@@ -91,6 +91,7 @@ class CameraXController(
     private var maxZoomRatio = 1f
     private var photoInFlight = false
     private var pendingRebind = false
+
     @Volatile
     private var released = false
     private var pendingZoom: Float? = null
@@ -235,61 +236,64 @@ class CameraXController(
         val settingsSnapshot = settings
         val takenAtMs = clock()
         try {
-            capture.takePicture(mainExecutor, object : ImageCapture.OnImageCapturedCallback() {
-            override fun onCaptureSuccess(image: ImageProxy) {
-                val rotation = image.imageInfo.rotationDegrees
-                val bytes = readJpegBytes(image)
-                image.close()
-                if (released) {
-                    photoInFlight = false
-                    return
-                }
-                if (bytes == null) {
-                    finishPhotoFailure("照片数据读取失败")
-                    return
-                }
-                try {
-                    ioExecutor.execute {
-                        val result = runCatching {
-                            photoSaver.processAndSave(
-                                jpegBytes = bytes,
-                                rotationDegrees = rotation,
-                                quality = settingsSnapshot.photoQuality,
-                                watermarkEnabled = settingsSnapshot.watermarkEnabled,
-                                watermarkTitle = settingsSnapshot.watermarkTitle,
-                                watermarkPosition = settingsSnapshot.watermarkPosition,
-                                takenAtMs = takenAtMs,
-                            )
-                        }
-                        mainExecutor.execute {
+            capture.takePicture(
+                mainExecutor,
+                object : ImageCapture.OnImageCapturedCallback() {
+                    override fun onCaptureSuccess(image: ImageProxy) {
+                        val rotation = image.imageInfo.rotationDegrees
+                        val bytes = readJpegBytes(image)
+                        image.close()
+                        if (released) {
                             photoInFlight = false
-                            if (released) return@execute
-                            listener?.onPhotoBusyChanged(false)
-                            result.onSuccess { saved ->
-                                listener?.onPhotoSaved(saved)
-                            }.onFailure { error ->
-                                listener?.onPhotoFailed("照片保存失败：${error.message ?: "未知错误"}")
-                            }
-                            if (pendingRebind) {
-                                pendingRebind = false
-                                cameraProvider?.let { provider ->
-                                    if (recording == null && lifecycleOwner != null && previewView != null) {
-                                        bindCamera(provider)
+                            return
+                        }
+                        if (bytes == null) {
+                            finishPhotoFailure("照片数据读取失败")
+                            return
+                        }
+                        try {
+                            ioExecutor.execute {
+                                val result = runCatching {
+                                    photoSaver.processAndSave(
+                                        jpegBytes = bytes,
+                                        rotationDegrees = rotation,
+                                        quality = settingsSnapshot.photoQuality,
+                                        watermarkEnabled = settingsSnapshot.watermarkEnabled,
+                                        watermarkTitle = settingsSnapshot.watermarkTitle,
+                                        watermarkPosition = settingsSnapshot.watermarkPosition,
+                                        takenAtMs = takenAtMs,
+                                    )
+                                }
+                                mainExecutor.execute {
+                                    photoInFlight = false
+                                    if (released) return@execute
+                                    listener?.onPhotoBusyChanged(false)
+                                    result.onSuccess { saved ->
+                                        listener?.onPhotoSaved(saved)
+                                    }.onFailure { error ->
+                                        listener?.onPhotoFailed("照片保存失败：${error.message ?: "未知错误"}")
+                                    }
+                                    if (pendingRebind) {
+                                        pendingRebind = false
+                                        cameraProvider?.let { provider ->
+                                            if (recording == null && lifecycleOwner != null && previewView != null) {
+                                                bindCamera(provider)
+                                            }
+                                        }
                                     }
                                 }
                             }
+                        } catch (error: RejectedExecutionException) {
+                            // 页面销毁后控制器已释放、IO 线程池已关闭，忽略迟到的拍照回调
+                            photoInFlight = false
                         }
                     }
-                } catch (error: RejectedExecutionException) {
-                    // 页面销毁后控制器已释放、IO 线程池已关闭，忽略迟到的拍照回调
-                    photoInFlight = false
-                }
-            }
 
-            override fun onError(exception: ImageCaptureException) {
-                finishPhotoFailure("拍照失败：${exception.message ?: "未知错误"}")
-            }
-        })
+                    override fun onError(exception: ImageCaptureException) {
+                        finishPhotoFailure("拍照失败：${exception.message ?: "未知错误"}")
+                    }
+                },
+            )
         } catch (error: Exception) {
             // takePicture 自身抛异常时也要复位拍照状态，避免快门一直卡在「正在处理照片」
             finishPhotoFailure("拍照失败：${error.message ?: "未知错误"}")

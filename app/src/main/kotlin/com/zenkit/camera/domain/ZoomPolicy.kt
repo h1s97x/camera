@@ -1,10 +1,10 @@
 package com.zenkit.camera.domain
 
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.ln
 import kotlin.math.pow
 import kotlin.math.roundToInt
-import java.util.Locale
 
 /** 变焦换算与显示：CameraX 的 zoomRatio 与 linearZoom 按视野线性映射。 */
 object ZoomPolicy {

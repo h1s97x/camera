@@ -18,10 +18,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
-import com.zenkit.camera.ui.theme.CameraMotion as CameraMotionTokens
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.zenkit.camera.ui.theme.CameraMotion as CameraMotionTokens
 
 /**
  * 轻量触感反馈：通过 View 系统常量实现，不依赖 Compose 版本的 HapticFeedbackType 枚举；

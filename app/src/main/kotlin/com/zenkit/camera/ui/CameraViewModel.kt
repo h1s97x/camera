@@ -6,10 +6,9 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.zenkit.camera.camera.CameraCapabilities
 import com.zenkit.camera.camera.CameraController
-import com.zenkit.camera.domain.CameraLens
+import com.zenkit.camera.domain.COUNTDOWN_OPTIONS
 import com.zenkit.camera.domain.CameraPreferences
 import com.zenkit.camera.domain.CameraSettings
-import com.zenkit.camera.domain.COUNTDOWN_OPTIONS
 import com.zenkit.camera.domain.CaptureMode
 import com.zenkit.camera.domain.FlashMode
 import com.zenkit.camera.domain.LastCapture

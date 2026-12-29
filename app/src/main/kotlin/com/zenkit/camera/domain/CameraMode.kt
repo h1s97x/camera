@@ -9,7 +9,8 @@ enum class CaptureMode(val label: String) {
 /** 摄像头朝向。 */
 enum class CameraLens(val label: String) {
     BACK("后置摄像头"),
-    FRONT("前置摄像头");
+    FRONT("前置摄像头"),
+    ;
 
     fun toggled(): CameraLens = if (this == BACK) FRONT else BACK
 }
@@ -25,7 +26,8 @@ enum class RecordingStatus {
 enum class FlashMode(val label: String, val shortLabel: String) {
     OFF("闪光灯关闭", "关"),
     AUTO("自动闪光", "自动"),
-    ON("闪光灯开启", "开");
+    ON("闪光灯开启", "开"),
+    ;
 
     fun next(): FlashMode = when (this) {
         OFF -> AUTO

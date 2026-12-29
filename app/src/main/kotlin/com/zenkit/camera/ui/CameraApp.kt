@@ -3,7 +3,6 @@ package com.zenkit.camera.ui
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Color as AndroidColor
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -48,6 +47,7 @@ import com.zenkit.camera.domain.PermissionPolicy
 import com.zenkit.camera.ui.theme.CameraMotion
 import com.zenkit.camera.ui.theme.CameraTheme
 import com.zenkit.camera.ui.theme.LocalCameraPalette
+import android.graphics.Color as AndroidColor
 
 /** 应用根界面：主题 + 权限闸门 + 取景页 + 最近拍摄预览 + 设置面板 + Snackbar 提示。 */
 @Composable
