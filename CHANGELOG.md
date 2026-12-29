@@ -28,6 +28,7 @@ The format is based on Keep a Changelog.
 
 ### Fixed
 
+- 大字体或小屏设备上按钮与分段选择器文字被截断、权限引导页内容无法滚动：权限引导页主内容列改为可纵向滚动，主 / 次按钮与设置面板「完成」按钮改用最小高度 + 纵向内边距并允许文字居中换行；分段选择器与胶囊按钮允许两行显示、高度随字号自适应，避免系统字号调大后文字被裁切。
 - 拍照后处理与存储边界加固：`PhotoSaver` 在叠加水印或压缩抛异常时也回收位图，避免大图内存泄漏；`MediaOutputStore.availableBytes()` 在外部目录 `usableSpace` 返回 0（目录缺失 / 不可访问）时回退到内部目录或按未知空间处理，避免误判空间不足拦截录像；旧系统（Android 9 及以下）创建相机目录失败与相册索引写入异常时给出明确失败并清理已落盘的孤立照片文件。
 - 水印标题按 UTF-16 字符数截断可能把 emoji 等代理对切成半个字符：`WatermarkFormatter` 新增 `limitTitle` 按码点截断到最多 12 个字，`sanitizeTitle`、`SettingsCodec.decode` 与 `CameraViewModel.setWatermarkTitle` 统一改用，保证 emoji 在边界处不被截坏；新增 4 个单测。
 - 设置面板在软键盘弹出、系统大字体或小屏设备上底部选项可能被遮挡且无法滑动：面板内容列改为可纵向滚动并适配 IME 边距，开启水印后的标题输入框、水印位置与网格线开关均可滚动查看与操作。
