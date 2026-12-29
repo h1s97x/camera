@@ -8,6 +8,7 @@ The format is based on Keep a Changelog.
 
 ### Added
 
+- 前置屏幕补光：照片模式、前置镜头且闪光灯为「开」时，按下快门先全屏点亮纯白约 0.35 秒再触发拍照（倒计时结束同样生效）；亮屏期间快门与触控被拦截，退到后台 / 打开设置或预览 / 切换镜头或模式即取消；新增 `ScreenFlashPolicy`（4 个单测）以及 UiState / ViewModel 单测。
 - 录像前存储空间检查：按录像画质要求最低可用空间（720P 100 MB / 1080P 200 MB / 4K 400 MB），不足时拦截开录并提示清理，避免录到一半因空间耗尽中断丢素材；新增 `RecordingStoragePolicy`（3 个单测）与 2 个 ViewModel 单测。
 - 视频全屏预览支持进度条与静音切换：底部新增控制条（播放 / 暂停、可拖动进度滑块、已播 / 总时长、静音开关），播放中周期同步进度、拖动松手后跳转，暂停时保留中央继续播放键；新增音量开 / 关矢量图标。
 - 通用交互与状态组件：`CameraHaptics` / `rememberCameraHaptics` 统一 tick / select / longPress / confirm / reject 触感，`Modifier.pressBounce` 按压回弹，`CameraReveal` 错峰入场；新增 `CameraSettingCard`、`CameraHairline`、`CameraPillButton`、`CameraLoadingBlock`、`CameraEmptyBlock`、`CameraShimmerBox`。
@@ -22,7 +23,7 @@ The format is based on Keep a Changelog.
 - 新增 `CameraUiStateTest`（6 个单测）覆盖派生状态：拍摄 / 暂停状态下的计时文案、剩余时长文案、控件锁定、预览可用性与变焦档位 / 标签。
 - 水印位置可选：设置面板水印开启后新增「左下 / 右下 / 左上 / 右上」四角分段选择，`CameraSettings` 新增 `watermarkPosition`（`SettingsCodec` 增加 `wp=` 字段，旧配置缺省回退左下角），`WatermarkGeometry` 计算四角布局并供 `WatermarkPainter` 使用；新增 `WatermarkPositionTest`（5 个单测）与编解码 / ViewModel 单测。
 - 照片预览缩放：照片全屏预览支持双指缩放（1x–4x）、放大后拖动查看、双击在 1x 与 2.5x 间切换；新增 `PhotoZoom` / `PhotoZoomPolicy`（6 个单测）。
-- 单测补齐：`SettingsCodec` / `LastCaptureCodec` / `RecordingTimer` / `ZoomPolicy` / `PermissionPolicy` / `RecordingStoragePolicy` / `WatermarkFormatter` / `ShutterPolicy` / `PhotoNaming` / `LaunchAction` 与 `CameraViewModel` 补充边界与异常场景测试，单测总数 74 → 132。
+- 单测补齐：`SettingsCodec` / `LastCaptureCodec` / `RecordingTimer` / `ZoomPolicy` / `PermissionPolicy` / `RecordingStoragePolicy` / `WatermarkFormatter` / `ShutterPolicy` / `PhotoNaming` / `LaunchAction` 与 `CameraViewModel` 补充边界与异常场景测试，单测总数 74 → 140。
 
 ### Fixed
 
