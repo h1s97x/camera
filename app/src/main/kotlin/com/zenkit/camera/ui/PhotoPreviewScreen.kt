@@ -267,8 +267,14 @@ private fun PhotoContent(capture: LastCapture, previewLoader: MediaPreviewLoader
                         }
                         .pointerInput(state.bitmap) {
                             detectTapGestures(
-                                onDoubleTap = {
-                                    zoom = PhotoZoomPolicy.toggle(zoom)
+                                onDoubleTap = { tap ->
+                                    zoom = PhotoZoomPolicy.toggle(
+                                        current = zoom,
+                                        tapX = tap.x,
+                                        tapY = tap.y,
+                                        viewWidth = size.width.toFloat(),
+                                        viewHeight = size.height.toFloat(),
+                                    )
                                     haptics.tick()
                                 },
                             )

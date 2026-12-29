@@ -46,7 +46,31 @@ object PhotoZoomPolicy {
         )
     }
 
-    /** 双击切换：未放大时放大到 [DOUBLE_TAP_SCALE] 并居中，已放大时恢复 1x。 */
-    fun toggle(current: PhotoZoom): PhotoZoom =
-        if (current.isZoomed) PhotoZoom() else PhotoZoom(scale = DOUBLE_TAP_SCALE)
+    /**
+     * 双击切换：未放大时放大到 [DOUBLE_TAP_SCALE]；给出有效的点击坐标与视图尺寸时以点击点为中心放大，
+     * 点击点保持在原屏幕位置，平移夹取在放大后的可视范围内；已放大时恢复 1x。
+     */
+    fun toggle(
+        current: PhotoZoom,
+        tapX: Float = Float.NaN,
+        tapY: Float = Float.NaN,
+        viewWidth: Float = 0f,
+        viewHeight: Float = 0f,
+    ): PhotoZoom {
+        if (current.isZoomed) return PhotoZoom()
+        val scale = DOUBLE_TAP_SCALE
+        val hasPoint = tapX.isFinite() && tapY.isFinite() &&
+            viewWidth.isFinite() && viewHeight.isFinite() &&
+            viewWidth > 0f && viewHeight > 0f
+        if (!hasPoint) return PhotoZoom(scale = scale)
+        val maxX = viewWidth * (scale - 1f) / 2f
+        val maxY = viewHeight * (scale - 1f) / 2f
+        val offsetX = (-(scale - 1f) * (tapX - viewWidth / 2f))
+            .coerceIn(-maxX, maxX)
+            .let { if (it == 0f) 0f else it }
+        val offsetY = (-(scale - 1f) * (tapY - viewHeight / 2f))
+            .coerceIn(-maxY, maxY)
+            .let { if (it == 0f) 0f else it }
+        return PhotoZoom(scale = scale, offsetX = offsetX, offsetY = offsetY)
+    }
 }
