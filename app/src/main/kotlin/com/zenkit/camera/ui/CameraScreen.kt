@@ -1,11 +1,28 @@
 package com.zenkit.camera.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,19 +37,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -45,15 +63,19 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.camera.view.PreviewView
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.zenkit.camera.camera.CameraXController
@@ -69,9 +91,16 @@ import com.zenkit.camera.domain.ShutterAction
 import com.zenkit.camera.domain.ZoomPolicy
 import com.zenkit.camera.ui.components.CameraCircleButton
 import com.zenkit.camera.ui.components.CameraIcons
+import com.zenkit.camera.ui.components.CameraPillButton
+import com.zenkit.camera.ui.components.CameraReveal
+import com.zenkit.camera.ui.components.CameraShimmerBox
 import com.zenkit.camera.ui.components.CameraToolButton
+import com.zenkit.camera.ui.components.pressBounce
+import com.zenkit.camera.ui.components.rememberCameraHaptics
+import com.zenkit.camera.ui.theme.CameraMotion
 import com.zenkit.camera.ui.theme.CameraShapes
 import com.zenkit.camera.ui.theme.LocalCameraPalette
+import com.zenkit.camera.ui.theme.darkCameraPalette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -80,6 +109,7 @@ import kotlin.math.roundToInt
 /**
  * 相机取景页：CameraX 预览 + 网格 / 对焦圈 / 变焦档位 / 模式与快门控制 + 设置面板。
  * 布局固定竖屏（Activity 已锁定 portrait），预览采用全屏裁切（FILL_CENTER）。
+ * 无论系统深浅色，取景界面始终固定相机黑场（[darkCameraPalette]），避免浅色模式下取景区发灰。
  */
 @Composable
 fun CameraScreen(
@@ -90,9 +120,32 @@ fun CameraScreen(
     audioGranted: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    CompositionLocalProvider(LocalCameraPalette provides remember { darkCameraPalette() }) {
+        CameraScreenContent(
+            state = state,
+            controller = controller,
+            viewModel = viewModel,
+            previewLoader = previewLoader,
+            audioGranted = audioGranted,
+            modifier = modifier,
+        )
+    }
+}
+
+@Composable
+private fun CameraScreenContent(
+    state: CameraUiState,
+    controller: CameraXController,
+    viewModel: CameraViewModel,
+    previewLoader: MediaPreviewLoader,
+    audioGranted: Boolean,
+    modifier: Modifier = Modifier,
+) {
     val palette = LocalCameraPalette.current
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val density = LocalDensity.current
+    val ringPx = with(density) { 52.dp.toPx() }
 
     val previewView = remember {
         PreviewView(context).apply {
@@ -105,18 +158,42 @@ fun CameraScreen(
         onDispose { controller.detach() }
     }
 
+    // 页面入场：顶部 / 底部控件错峰浮现
+    var entered by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { entered = true }
+
     var focusPoint by remember { mutableStateOf<Offset?>(null) }
+    var lastFocusPoint by remember { mutableStateOf(Offset.Zero) }
+    var focusTick by remember { mutableIntStateOf(0) }
     var lastCaptureBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var lastCaptureLoading by remember { mutableStateOf(false) }
     var lastCaptureFailed by remember { mutableStateOf(false) }
 
-    // 缩略图随最近拍摄变化重新解码
+    // 镜头切换：图标累计旋转 180°，而不是瞬间跳变
+    var lensTurn by remember { mutableFloatStateOf(if (state.lens == CameraLens.FRONT) 180f else 0f) }
+    LaunchedEffect(state.lens) {
+        val target = if (state.lens == CameraLens.FRONT) 180f else 0f
+        if (lensTurn != target) {
+            lensTurn += 180f
+        }
+    }
+    val lensAngle by animateFloatAsState(
+        targetValue = lensTurn,
+        animationSpec = spring(dampingRatio = 0.7f, stiffness = 280f),
+        label = "lensAngle",
+    )
+
+    // 缩略图随最近拍摄变化重新解码；加载阶段先清掉旧图展示闪光占位
     LaunchedEffect(state.lastCapture) {
         val capture = state.lastCapture
         if (capture == null) {
             lastCaptureBitmap = null
+            lastCaptureLoading = false
             lastCaptureFailed = false
         } else {
+            lastCaptureBitmap = null
             lastCaptureFailed = false
+            lastCaptureLoading = true
             val loaded = withContext(Dispatchers.IO) {
                 val uri = android.net.Uri.parse(capture.uri)
                 when (capture.kind) {
@@ -126,6 +203,7 @@ fun CameraScreen(
             }
             lastCaptureBitmap = loaded
             lastCaptureFailed = loaded == null
+            lastCaptureLoading = false
         }
     }
 
@@ -138,9 +216,9 @@ fun CameraScreen(
         }
     }
 
-    // 对焦圈短暂显示后自动消失
-    LaunchedEffect(focusPoint) {
-        if (focusPoint != null) {
+    // 对焦圈短暂显示后自动消失；再次点击重新计时
+    LaunchedEffect(focusTick) {
+        if (focusTick > 0) {
             delay(1200L)
             focusPoint = null
         }
@@ -165,27 +243,59 @@ fun CameraScreen(
                 .pointerInput(Unit) {
                     detectTapGestures { offset ->
                         focusPoint = offset
+                        lastFocusPoint = offset
+                        focusTick += 1
                         viewModel.onTapFocus(offset.x, offset.y)
                     }
                 },
         ) {
-            androidx.compose.ui.viewinterop.AndroidView(
+            AndroidView(
                 factory = { previewView },
                 modifier = Modifier.fillMaxSize(),
             )
-            if (state.settings.gridEnabled) {
+            AnimatedVisibility(
+                visible = state.settings.gridEnabled,
+                enter = fadeIn(CameraMotion.mediumTween()),
+                exit = fadeOut(CameraMotion.fastTween()),
+            ) {
                 GridOverlay(modifier = Modifier.fillMaxSize())
             }
-            focusPoint?.let { point ->
-                FocusRing(point = point)
+            AnimatedVisibility(
+                visible = focusPoint != null,
+                enter = fadeIn(CameraMotion.fastTween()) +
+                    scaleIn(initialScale = 1.35f, animationSpec = CameraMotion.SettleSpring),
+                exit = fadeOut(CameraMotion.fastTween()) +
+                    scaleOut(targetScale = 1.12f, animationSpec = CameraMotion.fastTween()),
+                modifier = Modifier.offset {
+                    IntOffset(
+                        (lastFocusPoint.x - ringPx / 2f).roundToInt(),
+                        (lastFocusPoint.y - ringPx / 2f).roundToInt(),
+                    )
+                },
+            ) {
+                FocusRing()
             }
-            if (!state.cameraReady && state.cameraError == null) {
-                Text(
-                    text = "正在打开相机…",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White.copy(alpha = 0.8f),
-                    modifier = Modifier.align(Alignment.Center),
-                )
+            AnimatedVisibility(
+                visible = !state.cameraReady && state.cameraError == null,
+                enter = fadeIn(
+                    tween(durationMillis = 240, delayMillis = 120, easing = CameraMotion.StandardEasing),
+                ),
+                exit = fadeOut(CameraMotion.fastTween()),
+                modifier = Modifier.align(Alignment.Center),
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(26.dp),
+                        strokeWidth = 2.5.dp,
+                        color = palette.accent,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = "正在打开相机…",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color.White.copy(alpha = 0.82f),
+                    )
+                }
             }
         }
 
@@ -200,34 +310,53 @@ fun CameraScreen(
                 .padding(top = 6.dp, bottom = 22.dp),
         ) {
             if (state.hasFlashUnit) {
-                CameraToolButton(
-                    icon = when (state.flashMode) {
-                        FlashMode.OFF -> CameraIcons.FlashOff
-                        FlashMode.AUTO -> CameraIcons.FlashAuto
-                        FlashMode.ON -> CameraIcons.FlashOn
-                    },
-                    contentDescription = state.flashMode.label,
-                    label = if (state.mode == CaptureMode.VIDEO) {
-                        if (state.flashMode.torchOn) "补光" else "关"
-                    } else {
-                        state.flashMode.shortLabel
-                    },
-                    active = state.flashMode != FlashMode.OFF,
-                    enabled = state.canChangeFlash,
-                    onClick = viewModel::cycleFlash,
+                CameraReveal(
+                    shown = entered,
+                    delayMs = 0,
+                    slide = -12,
                     modifier = Modifier.align(Alignment.TopStart),
+                ) {
+                    CameraToolButton(
+                        icon = when (state.flashMode) {
+                            FlashMode.OFF -> CameraIcons.FlashOff
+                            FlashMode.AUTO -> CameraIcons.FlashAuto
+                            FlashMode.ON -> CameraIcons.FlashOn
+                        },
+                        contentDescription = state.flashMode.label,
+                        label = if (state.mode == CaptureMode.VIDEO) {
+                            if (state.flashMode.torchOn) "补光" else "关"
+                        } else {
+                            state.flashMode.shortLabel
+                        },
+                        active = state.flashMode != FlashMode.OFF,
+                        enabled = state.canChangeFlash,
+                        onClick = viewModel::cycleFlash,
+                    )
+                }
+            }
+            AnimatedVisibility(
+                visible = state.isRecording,
+                enter = fadeIn(CameraMotion.fastTween()) +
+                    scaleIn(initialScale = 0.86f, animationSpec = CameraMotion.BounceSpring),
+                exit = fadeOut(CameraMotion.fastTween()) +
+                    scaleOut(targetScale = 0.9f, animationSpec = CameraMotion.fastTween()),
+                modifier = Modifier.align(Alignment.TopCenter),
+            ) {
+                RecordingPill(state = state)
+            }
+            CameraReveal(
+                shown = entered,
+                delayMs = 40,
+                slide = -12,
+                modifier = Modifier.align(Alignment.TopEnd),
+            ) {
+                CameraToolButton(
+                    icon = CameraIcons.Settings,
+                    contentDescription = "相机设置",
+                    enabled = state.canOpenSettings,
+                    onClick = viewModel::openSettings,
                 )
             }
-            if (state.isRecording) {
-                RecordingPill(state = state, modifier = Modifier.align(Alignment.TopCenter))
-            }
-            CameraToolButton(
-                icon = CameraIcons.Settings,
-                contentDescription = "相机设置",
-                enabled = state.canOpenSettings,
-                onClick = viewModel::openSettings,
-                modifier = Modifier.align(Alignment.TopEnd),
-            )
         }
 
         // 底部控制区：变焦档位 / 模式选择 / 缩略图 + 辅助键 + 快门 + 切换镜头
@@ -241,97 +370,122 @@ fun CameraScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (state.cameraReady && state.zoomPresets.size > 1) {
-                ZoomBar(state = state, onZoom = viewModel::onZoomPresetClick)
+                CameraReveal(shown = entered, delayMs = 40, slide = 16) {
+                    ZoomBar(state = state, onZoom = viewModel::onZoomPresetClick)
+                }
                 Spacer(Modifier.height(12.dp))
             }
-            ModeSelector(
-                mode = state.mode,
-                enabled = state.canSwitchMode,
-                onSelect = viewModel::selectMode,
-            )
+            CameraReveal(shown = entered, delayMs = 90, slide = 16) {
+                ModeSelector(
+                    mode = state.mode,
+                    enabled = state.canSwitchMode,
+                    onSelect = viewModel::selectMode,
+                )
+            }
             Spacer(Modifier.height(12.dp))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(84.dp)
-                    .padding(horizontal = 22.dp),
-            ) {
-                Row(
-                    modifier = Modifier.align(Alignment.CenterStart),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+            CameraReveal(shown = entered, delayMs = 140, slide = 20, modifier = Modifier.fillMaxWidth()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(84.dp)
+                        .padding(horizontal = 22.dp),
                 ) {
-                    ThumbnailButton(
-                        capture = state.lastCapture,
-                        bitmap = lastCaptureBitmap,
-                        loadFailed = lastCaptureFailed,
-                        onClick = viewModel::openPreview,
+                    Row(
+                        modifier = Modifier.align(Alignment.CenterStart),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        ThumbnailButton(
+                            capture = state.lastCapture,
+                            bitmap = lastCaptureBitmap,
+                            loading = lastCaptureLoading,
+                            loadFailed = lastCaptureFailed,
+                            onClick = viewModel::openPreview,
+                        )
+                        if (state.secondaryAction != SecondaryAction.NONE) {
+                            val pausing = state.secondaryAction == SecondaryAction.PAUSE
+                            CameraCircleButton(
+                                icon = if (pausing) CameraIcons.Pause else CameraIcons.Play,
+                                contentDescription = if (pausing) "暂停录像" else "继续录像",
+                                onClick = viewModel::onSecondaryClick,
+                                size = 48.dp,
+                            )
+                        }
+                    }
+                    ShutterButton(
+                        state = state,
+                        onClick = { viewModel.onShutterClick(audioGranted) },
+                        modifier = Modifier.align(Alignment.Center),
                     )
-                    if (state.secondaryAction != SecondaryAction.NONE) {
-                        val pausing = state.secondaryAction == SecondaryAction.PAUSE
+                    if (state.hasFrontCamera && state.hasBackCamera) {
                         CameraCircleButton(
-                            icon = if (pausing) CameraIcons.Pause else CameraIcons.Play,
-                            contentDescription = if (pausing) "暂停录像" else "继续录像",
-                            onClick = viewModel::onSecondaryClick,
-                            size = 48.dp,
+                            icon = CameraIcons.SwitchCamera,
+                            contentDescription = if (state.lens == CameraLens.BACK) "切换到前置摄像头" else "切换到后置摄像头",
+                            onClick = viewModel::switchLens,
+                            enabled = state.canSwitchLens,
+                            size = 50.dp,
+                            iconSize = 24.dp,
+                            modifier = Modifier.align(Alignment.CenterEnd),
+                            iconModifier = Modifier.graphicsLayer { rotationZ = lensAngle },
                         )
                     }
-                }
-                ShutterButton(
-                    state = state,
-                    onClick = { viewModel.onShutterClick(audioGranted) },
-                    modifier = Modifier.align(Alignment.Center),
-                )
-                if (state.hasFrontCamera && state.hasBackCamera) {
-                    CameraCircleButton(
-                        icon = CameraIcons.SwitchCamera,
-                        contentDescription = if (state.lens == CameraLens.BACK) "切换到前置摄像头" else "切换到后置摄像头",
-                        onClick = viewModel::switchLens,
-                        enabled = state.canSwitchLens,
-                        size = 50.dp,
-                        iconSize = 24.dp,
-                        modifier = Modifier.align(Alignment.CenterEnd),
-                    )
                 }
             }
         }
 
-        // 相机不可用提示
+        // 相机不可用提示卡片
         val cameraError = state.cameraError
-        if (!state.cameraReady && cameraError != null) {
+        AnimatedVisibility(
+            visible = !state.cameraReady && cameraError != null,
+            enter = fadeIn(CameraMotion.mediumTween()) +
+                scaleIn(initialScale = 0.94f, animationSpec = CameraMotion.SettleSpring),
+            exit = fadeOut(CameraMotion.fastTween()) +
+                scaleOut(targetScale = 0.96f, animationSpec = CameraMotion.fastTween()),
+            modifier = Modifier.align(Alignment.Center),
+        ) {
             Column(
                 modifier = Modifier
-                    .align(Alignment.Center)
                     .padding(horizontal = 36.dp)
                     .clip(CameraShapes.Card)
-                    .background(Color(0xE62A2A2D))
-                    .padding(24.dp),
+                    .background(palette.surfaceHigh.copy(alpha = 0.96f))
+                    .border(1.dp, palette.hairline, CameraShapes.Card)
+                    .padding(horizontal = 24.dp, vertical = 22.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Icon(
-                    imageVector = CameraIcons.Camera,
-                    contentDescription = null,
-                    tint = palette.muted,
-                    modifier = Modifier.size(36.dp),
-                )
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    text = cameraError,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = palette.text,
-                    textAlign = TextAlign.Center,
-                )
-                Spacer(Modifier.height(14.dp))
-                Button(
-                    onClick = { controller.retry() },
-                    shape = CameraShapes.Pill,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = palette.accent,
-                        contentColor = palette.onAccent,
-                    ),
+                Box(
+                    modifier = Modifier
+                        .size(56.dp)
+                        .background(palette.dangerSoft, CircleShape),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Text(text = "重试", fontWeight = FontWeight.SemiBold)
+                    Icon(
+                        imageVector = CameraIcons.Camera,
+                        contentDescription = null,
+                        tint = palette.danger,
+                        modifier = Modifier.size(28.dp),
+                    )
                 }
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    text = "相机暂时不可用",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = palette.text,
+                )
+                if (cameraError != null) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = cameraError,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = palette.muted,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+                Spacer(Modifier.height(16.dp))
+                CameraPillButton(
+                    text = "重试",
+                    onClick = { controller.retry() },
+                    height = 44.dp,
+                )
             }
         }
 
@@ -365,14 +519,10 @@ private fun GridOverlay(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun FocusRing(point: Offset, modifier: Modifier = Modifier) {
-    val density = LocalDensity.current
-    val ringSize = 52.dp
-    val ringPx = with(density) { ringSize.toPx() }
+private fun FocusRing(modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
-            .offset { IntOffset((point.x - ringPx / 2f).roundToInt(), (point.y - ringPx / 2f).roundToInt()) }
-            .size(ringSize)
+            .size(52.dp)
             .border(1.5.dp, Color.White, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
@@ -388,16 +538,29 @@ private fun FocusRing(point: Offset, modifier: Modifier = Modifier) {
 private fun RecordingPill(state: CameraUiState, modifier: Modifier = Modifier) {
     val palette = LocalCameraPalette.current
     val paused = state.recording == RecordingStatus.PAUSED
+    // 录制中红点呼吸闪烁；暂停时改为静止的半透明灰点
+    val pulse = rememberInfiniteTransition(label = "recPulse")
+    val dotAlpha by pulse.animateFloat(
+        initialValue = 1f,
+        targetValue = 0.35f,
+        animationSpec = infiniteRepeatable(
+            tween(durationMillis = 650, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "recDotAlpha",
+    )
     Row(
         modifier = modifier
             .clip(CameraShapes.Pill)
             .background(Color(0x99000000))
+            .border(1.dp, Color.White.copy(alpha = 0.12f), CameraShapes.Pill)
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
                 .size(8.dp)
+                .alpha(if (paused) 0.55f else dotAlpha)
                 .background(if (paused) palette.muted else palette.danger, CircleShape),
         )
         Spacer(Modifier.width(8.dp))
@@ -411,7 +574,7 @@ private fun RecordingPill(state: CameraUiState, modifier: Modifier = Modifier) {
         }
         Text(
             text = state.timerText,
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
             fontWeight = FontWeight.SemiBold,
             color = Color.White,
         )
@@ -425,8 +588,15 @@ private fun ZoomBar(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalCameraPalette.current
+    val haptics = rememberCameraHaptics()
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        if (state.selectedPreset == null) {
+        AnimatedVisibility(
+            visible = state.selectedPreset == null,
+            enter = fadeIn(CameraMotion.fastTween()) +
+                scaleIn(initialScale = 0.9f, animationSpec = CameraMotion.fastTween()),
+            exit = fadeOut(CameraMotion.fastTween()) +
+                scaleOut(targetScale = 0.9f, animationSpec = CameraMotion.fastTween()),
+        ) {
             Text(
                 text = state.zoomLabel,
                 style = MaterialTheme.typography.labelLarge,
@@ -437,28 +607,56 @@ private fun ZoomBar(
                     .background(Color(0x99000000))
                     .padding(horizontal = 10.dp, vertical = 3.dp),
             )
-            Spacer(Modifier.height(8.dp))
         }
+        Spacer(Modifier.height(8.dp))
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             state.zoomPresets.forEach { preset ->
                 val selected = state.selectedPreset == preset
+                val interaction = remember(preset) { MutableInteractionSource() }
+                val background by animateColorAsState(
+                    targetValue = if (selected) Color(0xCC000000) else Color(0x66000000),
+                    animationSpec = CameraMotion.mediumTween(),
+                    label = "zoomChipBg",
+                )
+                val borderColor by animateColorAsState(
+                    targetValue = if (selected) palette.accent else Color.Transparent,
+                    animationSpec = CameraMotion.mediumTween(),
+                    label = "zoomChipBorder",
+                )
+                val contentColor by animateColorAsState(
+                    targetValue = if (selected) palette.accent else Color.White,
+                    animationSpec = CameraMotion.mediumTween(),
+                    label = "zoomChipText",
+                )
                 Box(
                     modifier = Modifier
                         .size(40.dp)
+                        .pressBounce(interaction, pressedScale = 0.88f)
                         .clip(CircleShape)
-                        .background(if (selected) Color(0xCC000000) else Color(0x66000000))
-                        .border(1.dp, if (selected) palette.accent else Color.Transparent, CircleShape)
-                        .clickable(role = Role.Button) { onZoom(preset) },
+                        .background(background)
+                        .border(1.dp, borderColor, CircleShape)
+                        .clickable(
+                            interactionSource = interaction,
+                            indication = ripple(color = Color.White.copy(alpha = 0.2f)),
+                            role = Role.RadioButton,
+                            onClick = {
+                                if (!selected) {
+                                    haptics.tick()
+                                    onZoom(preset)
+                                }
+                            },
+                        )
+                        .semantics { this.selected = selected },
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = ZoomPolicy.formatChip(preset),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (selected) palette.accent else Color.White,
+                        color = contentColor,
                     )
                 }
             }
@@ -474,30 +672,66 @@ private fun ModeSelector(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalCameraPalette.current
+    val haptics = rememberCameraHaptics()
     Row(
         modifier = modifier.alpha(if (enabled) 1f else 0.45f),
-        horizontalArrangement = Arrangement.spacedBy(22.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CaptureMode.entries.forEach { item ->
             val selected = item == mode
+            val interaction = remember(item) { MutableInteractionSource() }
+            val textColor by animateColorAsState(
+                targetValue = if (selected) palette.accent else Color.White.copy(alpha = 0.8f),
+                animationSpec = CameraMotion.mediumTween(),
+                label = "modeText",
+            )
+            val dotScale by animateFloatAsState(
+                targetValue = if (selected) 1f else 0.4f,
+                animationSpec = CameraMotion.BounceSpring,
+                label = "modeDotScale",
+            )
+            val dotAlpha by animateFloatAsState(
+                targetValue = if (selected) 1f else 0f,
+                animationSpec = CameraMotion.fastTween(),
+                label = "modeDotAlpha",
+            )
             Column(
                 modifier = Modifier
-                    .clickable(enabled = enabled, role = Role.Tab) { onSelect(item) }
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                    .pressBounce(interaction, pressedScale = 0.94f, enabled = enabled)
+                    .clip(CameraShapes.Pill)
+                    .clickable(
+                        interactionSource = interaction,
+                        indication = ripple(color = Color.White.copy(alpha = 0.16f)),
+                        enabled = enabled,
+                        role = Role.Tab,
+                        onClick = {
+                            if (!selected) {
+                                haptics.select()
+                                onSelect(item)
+                            }
+                        },
+                    )
+                    .semantics { this.selected = selected }
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
                     text = item.label,
                     style = if (selected) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                    color = if (selected) palette.accent else Color.White.copy(alpha = 0.8f),
+                    color = textColor,
                 )
                 Spacer(Modifier.height(4.dp))
                 Box(
                     modifier = Modifier
                         .size(5.dp)
-                        .background(if (selected) palette.accent else Color.Transparent, CircleShape),
+                        .alpha(dotAlpha)
+                        .graphicsLayer {
+                            scaleX = dotScale
+                            scaleY = dotScale
+                        }
+                        .background(palette.accent, CircleShape),
                 )
             }
         }
@@ -508,19 +742,29 @@ private fun ModeSelector(
 private fun ThumbnailButton(
     capture: LastCapture?,
     bitmap: android.graphics.Bitmap?,
+    loading: Boolean,
     loadFailed: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalCameraPalette.current
-    val shape = RoundedCornerShape(12.dp)
+    val shape = CameraShapes.Tile
+    val interaction = remember { MutableInteractionSource() }
+    val enabled = capture != null
     Box(
         modifier = modifier
             .size(52.dp)
+            .pressBounce(interaction, pressedScale = 0.9f, enabled = enabled)
             .clip(shape)
             .background(Color(0x66000000))
             .border(1.dp, palette.hairline, shape)
-            .clickable(enabled = capture != null, role = Role.Button, onClick = onClick),
+            .clickable(
+                interactionSource = interaction,
+                indication = ripple(color = Color.White.copy(alpha = 0.2f)),
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         when {
@@ -530,24 +774,61 @@ private fun ThumbnailButton(
                 tint = Color.White.copy(alpha = 0.55f),
                 modifier = Modifier.size(22.dp),
             )
+            loading -> {
+                CameraShimmerBox(modifier = Modifier.fillMaxSize())
+                Icon(
+                    imageVector = CameraIcons.Camera,
+                    contentDescription = "正在加载缩略图",
+                    tint = Color.White.copy(alpha = 0.6f),
+                    modifier = Modifier.size(20.dp),
+                )
+            }
             bitmap != null -> {
+                val bmp = bitmap
+                var appeared by remember(bmp) { mutableStateOf(false) }
+                LaunchedEffect(bmp) { appeared = true }
+                val thumbAlpha by animateFloatAsState(
+                    targetValue = if (appeared) 1f else 0f,
+                    animationSpec = CameraMotion.mediumTween(),
+                    label = "thumbAlpha",
+                )
+                val thumbScale by animateFloatAsState(
+                    targetValue = if (appeared) 1f else 0.8f,
+                    animationSpec = CameraMotion.BounceSpring,
+                    label = "thumbScale",
+                )
                 Image(
-                    bitmap = bitmap.asImageBitmap(),
+                    bitmap = bmp.asImageBitmap(),
                     contentDescription = "查看最近拍摄",
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            alpha = thumbAlpha
+                            scaleX = thumbScale
+                            scaleY = thumbScale
+                        },
                 )
                 if (capture.kind == MediaKind.VIDEO) {
                     Box(
-                        modifier = Modifier.fillMaxSize().background(Color(0x40000000)),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color(0x40000000)),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(
-                            imageVector = CameraIcons.Play,
-                            contentDescription = "视频",
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp),
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(22.dp)
+                                .background(Color(0x99000000), CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = CameraIcons.Play,
+                                contentDescription = "视频",
+                                tint = Color.White,
+                                modifier = Modifier.size(14.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -568,13 +849,61 @@ private fun ShutterButton(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalCameraPalette.current
-    val enabled = state.cameraReady && state.shutterAction != ShutterAction.NONE
+    val haptics = rememberCameraHaptics()
+    val interaction = remember { MutableInteractionSource() }
+    val action = state.shutterAction
+    val enabled = state.cameraReady && action != ShutterAction.NONE
+    val isPhoto = state.mode == CaptureMode.PHOTO
+    val recording = state.recording != RecordingStatus.IDLE
+
+    // 拍照白圆 ↔ 录像红圆 ↔ 录制中圆角方块：尺寸、圆角、颜色都走弹簧过渡，避免生硬切换
+    val innerColor by animateColorAsState(
+        targetValue = if (isPhoto) Color.White else palette.danger,
+        animationSpec = CameraMotion.mediumTween(),
+        label = "shutterColor",
+    )
+    val innerSize by animateDpAsState(
+        targetValue = when {
+            isPhoto -> 60.dp
+            recording -> 54.dp
+            else -> 58.dp
+        },
+        animationSpec = spring(dampingRatio = 0.7f, stiffness = 500f),
+        label = "shutterSize",
+    )
+    val innerCorner by animateDpAsState(
+        targetValue = if (!isPhoto && recording) 12.dp else 30.dp,
+        animationSpec = spring(dampingRatio = 0.7f, stiffness = 500f),
+        label = "shutterCorner",
+    )
+    val innerAlpha by animateFloatAsState(
+        targetValue = if (isPhoto && state.photoBusy) 0.55f else 1f,
+        animationSpec = CameraMotion.fastTween(),
+        label = "shutterAlpha",
+    )
+    val onClickLabel = when (action) {
+        ShutterAction.TAKE_PHOTO -> "拍照"
+        ShutterAction.START_VIDEO -> "开始录像"
+        ShutterAction.STOP_VIDEO -> "停止录像并保存"
+        ShutterAction.NONE -> null
+    }
     Box(
         modifier = modifier
             .size(78.dp)
             .alpha(if (enabled) 1f else 0.55f)
+            .pressBounce(interaction, pressedScale = 0.9f, enabled = enabled)
             .clip(CircleShape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+            .clickable(
+                interactionSource = interaction,
+                indication = ripple(color = Color.White.copy(alpha = 0.2f), radius = 39.dp),
+                enabled = enabled,
+                onClickLabel = onClickLabel,
+                role = Role.Button,
+                onClick = {
+                    if (action == ShutterAction.STOP_VIDEO) haptics.confirm() else haptics.tick()
+                    onClick()
+                },
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Box(
@@ -582,39 +911,25 @@ private fun ShutterButton(
                 .size(76.dp)
                 .border(3.5.dp, Color.White.copy(alpha = 0.92f), CircleShape),
         )
-        when {
-            state.mode == CaptureMode.PHOTO -> {
-                Box(
-                    modifier = Modifier
-                        .size(60.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = if (state.photoBusy) 0.55f else 1f)),
-                )
-                if (state.photoBusy) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(28.dp),
-                        color = palette.onAccent,
-                        strokeWidth = 2.5.dp,
-                    )
-                }
-            }
-            state.recording == RecordingStatus.IDLE -> {
-                Box(
-                    modifier = Modifier
-                        .size(58.dp)
-                        .clip(CircleShape)
-                        .background(palette.danger),
-                )
-            }
-            else -> {
-                // 录制中 / 已暂停：内圈变为圆角方块，表示停止并保存
-                Box(
-                    modifier = Modifier
-                        .size(54.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(palette.danger),
-                )
-            }
+        Box(
+            modifier = Modifier
+                .size(innerSize)
+                .alpha(innerAlpha)
+                .clip(RoundedCornerShape(innerCorner))
+                .background(innerColor),
+        )
+        AnimatedVisibility(
+            visible = isPhoto && state.photoBusy,
+            enter = fadeIn(CameraMotion.fastTween()) +
+                scaleIn(initialScale = 0.7f, animationSpec = CameraMotion.SettleSpring),
+            exit = fadeOut(CameraMotion.fastTween()) +
+                scaleOut(targetScale = 0.7f, animationSpec = CameraMotion.fastTween()),
+        ) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(28.dp),
+                color = palette.onAccent,
+                strokeWidth = 2.5.dp,
+            )
         }
     }
 }

@@ -12,6 +12,7 @@ The format is based on Keep a Changelog.
 
 ### Changed
 
+- 取景页动效升级：固定深色相机黑场；顶部工具与底部控制区错峰入场；闪光灯档位图标 / 标签淡入淡出；录制胶囊红点呼吸闪烁、计时等宽数字；对焦圈弹簧缩放；网格线淡入淡出；变焦档位与模式选择颜色 / 弹点过渡并补充 `selected` 语义；缩略图加载闪光占位、解码后弹入、视频角标更清晰；快门拍照白圆 ↔ 录像红圆 ↔ 录制中方块弹簧形变；切换镜头图标旋转 180°；相机不可用卡片改版并带淡入缩放。
 - 重建主题体系：`CameraPalette` 补齐深浅两套调色板（tonal 层次 `surfaceAlt` / `surfaceHigh`、柔和强调底 `accentSoft`、危险底 `dangerSoft`、遮罩 `scrim`、缩略图占位 / 高光、发丝线 `hairline`）并同步映射到 Material 3 `ColorScheme`；`CameraShapes` 调整为 `Pill` / `Tile 12dp` / `InnerCard 18dp` / `Card 22dp` / `Segment 14dp` / `Sheet 顶部 28dp`；字号体系对齐首批 v2 应用；`CameraTheme` 跟随系统深浅色，取景页与全屏预览固定深色相机黑场；新增动效令牌 `CameraMotion`（时长、缓动、弹簧与转场）；冷启动窗口底色统一为相机黑场 `#0B0B0C`。
 
 ## [1.0.0] - 2026-12-28
