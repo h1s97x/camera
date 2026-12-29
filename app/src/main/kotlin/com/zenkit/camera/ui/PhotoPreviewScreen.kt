@@ -2,6 +2,7 @@ package com.zenkit.camera.ui
 
 import android.graphics.Bitmap
 import android.media.MediaPlayer
+import android.media.PlaybackParams
 import android.net.Uri
 import android.widget.VideoView
 import androidx.activity.compose.BackHandler
@@ -49,12 +50,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.zenkit.camera.data.MediaPreviewLoader
 import com.zenkit.camera.domain.LastCapture
 import com.zenkit.camera.domain.MediaKind
+import com.zenkit.camera.domain.PlaybackSpeed
 import com.zenkit.camera.domain.RecordingTimer
 import com.zenkit.camera.ui.components.CameraCircleButton
 import com.zenkit.camera.ui.components.CameraEmptyBlock
@@ -80,7 +85,7 @@ private sealed interface ImageLoadState {
     data object Failed : ImageLoadState
 }
 
-/** 最近一次拍摄的全屏快速预览：照片自适应显示；视频循环播放，支持点按暂停 / 继续、进度拖动与静音切换。固定深色背景。 */
+/** 最近一次拍摄的全屏快速预览：照片自适应显示；视频循环播放，支持点按暂停 / 继续、进度拖动、静音与 1x / 1.5x / 2x 倍速切换。固定深色背景。 */
 @Composable
 fun PhotoPreviewScreen(
     capture: LastCapture,
@@ -261,6 +266,7 @@ private fun VideoContent(capture: LastCapture) {
     var failed by remember { mutableStateOf(false) }
     var playing by remember { mutableStateOf(true) }
     var muted by remember { mutableStateOf(false) }
+    var speed by remember(capture.uri) { mutableStateOf(PlaybackSpeed.DEFAULT) }
     var durationMs by remember { mutableStateOf(0) }
     var positionMs by remember { mutableStateOf(0) }
     // 拖动进度条期间显示拖动位置，松手后再 seek，避免进度轮询把滑块拉回去
@@ -299,6 +305,23 @@ private fun VideoContent(capture: LastCapture) {
         haptics.tick()
     }
 
+    val toggleSpeed: () -> Unit = {
+        val next = PlaybackSpeed.next(speed)
+        speed = next
+        val mp = mediaPlayer
+        if (mp != null && ready && !failed) {
+            val wasPlaying = playing
+            runCatching {
+                val params = mp.playbackParams ?: PlaybackParams()
+                params.speed = next
+                mp.playbackParams = params
+            }
+            // 部分机型设置 playbackParams 会自动恢复播放，这里恢复之前的播放 / 暂停状态
+            runCatching { if (wasPlaying) videoView?.start() else videoView?.pause() }
+        }
+        haptics.tick()
+    }
+
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         key(capture.uri) {
             AndroidView(
@@ -310,6 +333,11 @@ private fun VideoContent(capture: LastCapture) {
                             mp.isLooping = true
                             val volume = if (muted) 0f else 1f
                             mp.setVolume(volume, volume)
+                            runCatching {
+                                val params = mp.playbackParams ?: PlaybackParams()
+                                params.speed = speed
+                                mp.playbackParams = params
+                            }
                             durationMs = if (mp.duration > 0) mp.duration else capture.durationMs.toInt().coerceAtLeast(0)
                             ready = true
                             playing = true
@@ -371,11 +399,13 @@ private fun VideoContent(capture: LastCapture) {
                 VideoControlBar(
                     playing = playing,
                     muted = muted,
+                    speed = speed,
                     durationMs = durationMs,
                     positionMs = positionMs,
                     scrubMs = scrubMs,
                     onTogglePlay = togglePlayback,
                     onToggleMute = toggleMute,
+                    onToggleSpeed = toggleSpeed,
                     onScrub = { target ->
                         scrubMs = target.coerceIn(0f, durationMs.toFloat().coerceAtLeast(1f))
                     },
@@ -401,16 +431,18 @@ private fun VideoContent(capture: LastCapture) {
     }
 }
 
-/** 视频预览控制条：播放 / 暂停、进度滑块、已播 / 总时长、静音切换。 */
+/** 视频预览控制条：播放 / 暂停、进度滑块、已播 / 总时长、倍速与静音切换。 */
 @Composable
 private fun VideoControlBar(
     playing: Boolean,
     muted: Boolean,
+    speed: Float,
     durationMs: Int,
     positionMs: Int,
     scrubMs: Float?,
     onTogglePlay: () -> Unit,
     onToggleMute: () -> Unit,
+    onToggleSpeed: () -> Unit,
     onScrub: (Float) -> Unit,
     onSeekFinished: () -> Unit,
     modifier: Modifier = Modifier,
@@ -453,6 +485,24 @@ private fun VideoControlBar(
             color = Color.White.copy(alpha = 0.85f),
             maxLines = 1,
         )
+        Spacer(Modifier.width(6.dp))
+        Box(
+            modifier = Modifier
+                .height(38.dp)
+                .clip(CameraShapes.Pill)
+                .background(Color.White.copy(alpha = 0.12f))
+                .clickable(role = Role.Button, onClick = onToggleSpeed)
+                .padding(horizontal = 10.dp)
+                .semantics { contentDescription = "播放倍速 ${PlaybackSpeed.label(speed)}，点击切换" },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = PlaybackSpeed.label(speed),
+                style = MaterialTheme.typography.labelMedium,
+                color = Color.White,
+                maxLines = 1,
+            )
+        }
         Spacer(Modifier.width(6.dp))
         CameraCircleButton(
             icon = if (muted) CameraIcons.VolumeOff else CameraIcons.VolumeOn,
