@@ -73,4 +73,52 @@ class PhotoZoomPolicyTest {
         assertEquals(PhotoZoom(), reset)
         assertFalse(reset.isZoomed)
     }
+
+    @Test
+    fun doubleTapAtPointKeepsTappedPointFixed() {
+        val viewWidth = 1000f
+        val viewHeight = 2000f
+        val tapX = 750f
+        val tapY = 500f
+        val zoomed = PhotoZoomPolicy.toggle(PhotoZoom(), tapX, tapY, viewWidth, viewHeight)
+        val scale = PhotoZoomPolicy.DOUBLE_TAP_SCALE
+        assertEquals(scale, zoomed.scale)
+        assertEquals(-(scale - 1f) * (tapX - viewWidth / 2f), zoomed.offsetX, 0.001f)
+        assertEquals(-(scale - 1f) * (tapY - viewHeight / 2f), zoomed.offsetY, 0.001f)
+        // 变换后点击点仍落在原屏幕位置：屏幕 = 中心 + 偏移 + 缩放 * (原坐标 - 中心)
+        val screenX = viewWidth / 2f + zoomed.offsetX + scale * (tapX - viewWidth / 2f)
+        val screenY = viewHeight / 2f + zoomed.offsetY + scale * (tapY - viewHeight / 2f)
+        assertEquals(tapX, screenX, 0.001f)
+        assertEquals(tapY, screenY, 0.001f)
+    }
+
+    @Test
+    fun doubleTapNearEdgeClampsOffsetWithinBounds() {
+        val viewWidth = 1000f
+        val viewHeight = 2000f
+        val zoomed = PhotoZoomPolicy.toggle(PhotoZoom(), 0f, 0f, viewWidth, viewHeight)
+        val scale = PhotoZoomPolicy.DOUBLE_TAP_SCALE
+        assertEquals(viewWidth * (scale - 1f) / 2f, zoomed.offsetX, 0.001f)
+        assertEquals(viewHeight * (scale - 1f) / 2f, zoomed.offsetY, 0.001f)
+        val maxX = viewWidth * (scale - 1f) / 2f
+        val maxY = viewHeight * (scale - 1f) / 2f
+        val zoomedBottomRight = PhotoZoomPolicy.toggle(PhotoZoom(), viewWidth, viewHeight, viewWidth, viewHeight)
+        assertEquals(-maxX, zoomedBottomRight.offsetX, 0.001f)
+        assertEquals(-maxY, zoomedBottomRight.offsetY, 0.001f)
+    }
+
+    @Test
+    fun doubleTapWithInvalidPointFallsBackToCenteredZoom() {
+        val centered = PhotoZoom(scale = PhotoZoomPolicy.DOUBLE_TAP_SCALE)
+        assertEquals(centered, PhotoZoomPolicy.toggle(PhotoZoom(), Float.NaN, 100f, 1000f, 2000f))
+        assertEquals(centered, PhotoZoomPolicy.toggle(PhotoZoom(), 100f, 100f, 0f, 2000f))
+        assertEquals(centered, PhotoZoomPolicy.toggle(PhotoZoom(), 100f, 100f, -10f, 2000f))
+        assertEquals(centered, PhotoZoomPolicy.toggle(PhotoZoom(), Float.POSITIVE_INFINITY, 100f, 1000f, 2000f))
+    }
+
+    @Test
+    fun doubleTapWhenZoomedResetsRegardlessOfPoint() {
+        val zoomed = PhotoZoom(scale = 3f, offsetX = 120f, offsetY = -80f)
+        assertEquals(PhotoZoom(), PhotoZoomPolicy.toggle(zoomed, 10f, 20f, 1000f, 2000f))
+    }
 }
