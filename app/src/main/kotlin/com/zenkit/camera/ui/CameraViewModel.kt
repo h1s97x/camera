@@ -77,6 +77,7 @@ class CameraViewModel(
         if (!current.canSwitchMode || current.mode == mode) return
         _state.update { it.copy(mode = mode) }
         applyFlashAndTorch(current.flashMode, mode)
+        controller.setCaptureMode(mode)
     }
 
     /** 快门键。[audioEnabled] 为 false 时仍可静音录像，并提示一次。 */

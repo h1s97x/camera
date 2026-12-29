@@ -26,6 +26,7 @@ import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -110,7 +111,7 @@ import kotlin.math.roundToInt
 
 /**
  * 相机取景页：CameraX 预览 + 网格 / 对焦圈 / 变焦档位 / 模式与快门控制 + 设置面板。
- * 布局固定竖屏（Activity 已锁定 portrait），预览采用全屏裁切（FILL_CENTER）。
+ * 布局固定竖屏（Activity 已锁定 portrait），取景画幅与成片一致（照片 3:4、视频 9:16，居中显示不裁切）。
  * 无论系统深浅色，取景界面始终固定相机黑场（[darkCameraPalette]），避免浅色模式下取景区发灰。
  */
 @Composable
@@ -152,7 +153,7 @@ private fun CameraScreenContent(
     val previewView = remember {
         PreviewView(context).apply {
             implementationMode = PreviewView.ImplementationMode.COMPATIBLE
-            scaleType = PreviewView.ScaleType.FILL_CENTER
+            scaleType = PreviewView.ScaleType.FIT_CENTER
         }
     }
     DisposableEffect(lifecycleOwner, previewView) {
@@ -237,11 +238,20 @@ private fun CameraScreenContent(
     val minZoom by rememberUpdatedState(state.minZoomRatio)
     val maxZoom by rememberUpdatedState(state.maxZoomRatio)
 
+    // 取景画幅跟随成片：照片 3:4、录像 9:16，切换模式时平滑过渡
+    val previewAspect by animateFloatAsState(
+        targetValue = if (state.mode == CaptureMode.VIDEO) 9f / 16f else 3f / 4f,
+        animationSpec = CameraMotion.mediumTween(),
+        label = "previewAspect",
+    )
+
     Box(modifier = modifier.fillMaxSize().background(palette.background)) {
-        // 预览画面 + 手势层（双指缩放 / 单击对焦）
+        // 取景画面 + 手势层（双指缩放 / 单击对焦）：容器按成片画幅居中排布，预览不再被全屏拉伸裁切
         Box(
             modifier = Modifier
-                .fillMaxSize()
+                .align(Alignment.Center)
+                .fillMaxWidth()
+                .aspectRatio(previewAspect)
                 .pointerInput(Unit) {
                     detectTransformGestures { _, _, zoom, _ ->
                         if (zoom != 1f) {

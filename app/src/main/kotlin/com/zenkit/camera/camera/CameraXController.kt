@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.ImageFormat
 import android.net.Uri
+import android.util.Rational
+import android.view.Surface
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.FocusMeteringAction
@@ -12,6 +14,8 @@ import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
+import androidx.camera.core.UseCaseGroup
+import androidx.camera.core.ViewPort
 import androidx.camera.core.ZoomState
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.video.FallbackStrategy
@@ -29,6 +33,7 @@ import com.zenkit.camera.data.MediaOutputStore
 import com.zenkit.camera.data.PhotoSaver
 import com.zenkit.camera.domain.CameraLens
 import com.zenkit.camera.domain.CameraSettings
+import com.zenkit.camera.domain.CaptureMode
 import com.zenkit.camera.domain.FlashMode
 import com.zenkit.camera.domain.LastCapture
 import com.zenkit.camera.domain.MediaKind
@@ -60,6 +65,7 @@ class CameraXController(
 
     private var settings = CameraSettings()
     private var lens = CameraLens.BACK
+    private var captureMode = CaptureMode.PHOTO
     private var flashMode = FlashMode.OFF
     private var torchRequested = false
 
@@ -91,7 +97,8 @@ class CameraXController(
         lifecycleOwner = owner
         previewView = view
         view.implementationMode = PreviewView.ImplementationMode.COMPATIBLE
-        view.scaleType = PreviewView.ScaleType.FILL_CENTER
+        // 预览容器由界面按成片画幅约束，这里不再裁切，保证取景与成片视野一致
+        view.scaleType = PreviewView.ScaleType.FIT_CENTER
         val existing = cameraProvider
         if (existing != null) {
             bindCamera(existing)
@@ -160,6 +167,17 @@ class CameraXController(
         pendingZoom = 1f
         cameraProvider?.let { provider ->
             if (lifecycleOwner != null && previewView != null) bindCamera(provider)
+        }
+    }
+
+    override fun setCaptureMode(mode: CaptureMode) {
+        if (captureMode == mode) return
+        captureMode = mode
+        val provider = cameraProvider ?: return
+        if (recording != null || photoInFlight) {
+            pendingRebind = true
+        } else if (lifecycleOwner != null && previewView != null) {
+            bindCamera(provider)
         }
     }
 
@@ -342,7 +360,7 @@ class CameraXController(
             val qualitySelector = QualitySelector.from(quality, FallbackStrategy.lowerQualityOrHigherThan(quality))
             val recorder = Recorder.Builder().setQualitySelector(qualitySelector).build()
             val videoUseCase = VideoCapture.withOutput(recorder)
-            val bound = provider.bindToLifecycle(owner, selector, previewUseCase, capture, videoUseCase)
+            val bound = bindWithViewPort(provider, owner, selector, view, previewUseCase, capture, videoUseCase)
 
             camera = bound
             imageCapture = capture
@@ -377,6 +395,50 @@ class CameraXController(
         } catch (error: Exception) {
             clearCameraReferences()
             listener?.onCameraUnavailable("无法打开相机：${error.message ?: "未知错误"}")
+        }
+    }
+
+    /**
+     * 按成片画幅绑定 ViewPort（照片 3:4、视频 9:16），让预览、拍照与录像共享同一裁剪区域，取景即所得。
+     * 个别设备不接受该画幅时退回默认绑定，至少保证相机可用。
+     */
+    private fun bindWithViewPort(
+        provider: ProcessCameraProvider,
+        owner: LifecycleOwner,
+        selector: CameraSelector,
+        view: PreviewView,
+        preview: Preview,
+        capture: ImageCapture,
+        video: VideoCapture<Recorder>,
+    ): Camera {
+        val rotation = view.display?.rotation ?: Surface.ROTATION_0
+        val viewPort = ViewPort.Builder(viewPortAspect(captureMode, rotation), rotation)
+            .setScaleType(ViewPort.FILL_CENTER)
+            .build()
+        val group = UseCaseGroup.Builder()
+            .addUseCase(preview)
+            .addUseCase(capture)
+            .addUseCase(video)
+            .setViewPort(viewPort)
+            .build()
+        return try {
+            provider.bindToLifecycle(owner, selector, group)
+        } catch (error: IllegalArgumentException) {
+            provider.unbindAll()
+            provider.bindToLifecycle(owner, selector, preview, capture, video)
+        }
+    }
+
+    /** ViewPort 比例按目标旋转方向给出：竖屏照片 3:4、视频 9:16；横屏时交换宽高（界面当前锁定竖屏）。 */
+    private fun viewPortAspect(mode: CaptureMode, rotation: Int): Rational {
+        val portrait = when (mode) {
+            CaptureMode.PHOTO -> Rational(3, 4)
+            CaptureMode.VIDEO -> Rational(9, 16)
+        }
+        return if (rotation == Surface.ROTATION_0 || rotation == Surface.ROTATION_180) {
+            portrait
+        } else {
+            Rational(portrait.denominator, portrait.numerator)
         }
     }
 

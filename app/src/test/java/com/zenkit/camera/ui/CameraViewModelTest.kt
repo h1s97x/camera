@@ -37,6 +37,10 @@ private class FakeController : CameraController {
         calls += "setLens:${lens.name}"
     }
 
+    override fun setCaptureMode(mode: CaptureMode) {
+        calls += "setCaptureMode:${mode.name}"
+    }
+
     override fun setFlash(mode: FlashMode) {
         calls += "setFlash:${mode.name}"
     }
@@ -373,7 +377,7 @@ class CameraViewModelTest {
 
         controller.calls.clear()
         viewModel.selectMode(CaptureMode.VIDEO)
-        assertEquals(listOf("setFlash:ON", "setTorch:true"), controller.calls)
+        assertEquals(listOf("setFlash:ON", "setTorch:true", "setCaptureMode:VIDEO"), controller.calls)
 
         controller.calls.clear()
         viewModel.cycleFlash()
@@ -382,7 +386,29 @@ class CameraViewModelTest {
 
         controller.calls.clear()
         viewModel.selectMode(CaptureMode.PHOTO)
-        assertEquals(listOf("setFlash:OFF", "setTorch:false"), controller.calls)
+        assertEquals(listOf("setFlash:OFF", "setTorch:false", "setCaptureMode:PHOTO"), controller.calls)
+    }
+
+    @Test
+    fun selectModeForwardsCaptureModeOnlyOnActualChange() {
+        bindFullCamera(controller)
+        controller.calls.clear()
+
+        // 当前已是拍照模式：重复点击不触发任何引擎调用
+        viewModel.selectMode(CaptureMode.PHOTO)
+        assertTrue(controller.calls.isEmpty())
+
+        viewModel.selectMode(CaptureMode.VIDEO)
+        assertEquals(CaptureMode.VIDEO, viewModel.state.value.mode)
+        assertEquals("setCaptureMode:VIDEO", controller.calls.last())
+
+        controller.calls.clear()
+        viewModel.selectMode(CaptureMode.VIDEO)
+        assertTrue(controller.calls.isEmpty())
+
+        viewModel.selectMode(CaptureMode.PHOTO)
+        assertEquals(CaptureMode.PHOTO, viewModel.state.value.mode)
+        assertEquals("setCaptureMode:PHOTO", controller.calls.last())
     }
 
     @Test
