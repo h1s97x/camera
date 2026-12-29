@@ -116,6 +116,31 @@ class CameraUiStateTest {
     }
 
     @Test
+    fun shutterPressableOnlyWhenReadyOrStoppingRecording() {
+        assertFalse(CameraUiState().canPressShutter)
+        assertTrue(CameraUiState(cameraReady = true).canPressShutter)
+        assertFalse(CameraUiState(cameraReady = true, photoBusy = true).canPressShutter)
+        assertFalse(CameraUiState(cameraReady = true, screenFlashActive = true).canPressShutter)
+        assertFalse(CameraUiState(mode = CaptureMode.VIDEO).canPressShutter)
+        assertTrue(CameraUiState(mode = CaptureMode.VIDEO, cameraReady = true).canPressShutter)
+        // 录像中相机短暂不可用仍允许按快门结束并保存
+        assertTrue(
+            CameraUiState(
+                mode = CaptureMode.VIDEO,
+                recording = RecordingStatus.RECORDING,
+                cameraReady = false,
+            ).canPressShutter,
+        )
+        assertTrue(
+            CameraUiState(
+                mode = CaptureMode.VIDEO,
+                recording = RecordingStatus.PAUSED,
+                cameraReady = false,
+            ).canPressShutter,
+        )
+    }
+
+    @Test
     fun shutterLabelFollowsActionAndPendingStates() {
         assertEquals("取消倒计时", CameraUiState(countdownSecondsLeft = 3).shutterLabel)
         assertEquals("正在处理照片", CameraUiState(photoBusy = true).shutterLabel)
