@@ -42,8 +42,11 @@ class MediaOutputStore(
      * 取不到时返回 [Long.MAX_VALUE]，交给 CameraX 在写入阶段处理失败。
      */
     fun availableBytes(): Long {
-        val dir = context.getExternalFilesDir(null) ?: context.filesDir
-        return runCatching { dir.usableSpace }.getOrDefault(Long.MAX_VALUE)
+        val candidates = listOfNotNull(context.getExternalFilesDir(null), context.filesDir)
+        // usableSpace 在目录不存在 / 不可访问时可能返回 0；取不到正数时按未知处理，交给 CameraX 写入阶段报错
+        return candidates.firstNotNullOfOrNull { dir ->
+            runCatching { dir.usableSpace }.getOrNull()?.takeIf { it > 0L }
+        } ?: Long.MAX_VALUE
     }
 
     fun videoOutputOptions(displayName: String, createdAtMs: Long): MediaStoreOutputOptions {
@@ -56,7 +59,7 @@ class MediaOutputStore(
             } else {
                 @Suppress("DEPRECATION")
                 val dir = cameraDir()
-                dir.mkdirs()
+                if (!dir.exists() && !dir.mkdirs()) throw IOException("无法创建相机目录")
                 val target = uniqueFile(dir, displayName)
                 put(MediaStore.MediaColumns.DISPLAY_NAME, target.name)
                 put(MediaStore.MediaColumns.DATA, target.absolutePath)
@@ -100,7 +103,13 @@ class MediaOutputStore(
             put(MediaStore.MediaColumns.DATA, file.absolutePath)
             put(MediaStore.MediaColumns.DATE_TAKEN, takenAtMs)
         }
-        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+        val uri = try {
+            resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+        } catch (error: Exception) {
+            // 写入相册索引失败（如权限被撤销）时清理已落盘的孤立文件
+            file.delete()
+            throw error
+        }
         if (uri == null) {
             file.delete()
             throw IOException("无法写入系统相册")

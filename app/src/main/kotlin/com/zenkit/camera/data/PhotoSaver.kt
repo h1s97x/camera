@@ -37,28 +37,30 @@ class PhotoSaver(
         ) ?: throw IOException("照片解码失败")
 
         var bitmap = rotateIfNeeded(decoded, rotationDegrees)
-        if (watermarkEnabled) {
-            val watermarked = WatermarkPainter.apply(
-                bitmap,
-                WatermarkFormatter.format(takenAtMs, zone, watermarkTitle),
-                watermarkPosition,
-            )
-            if (watermarked !== bitmap) {
-                bitmap.recycle()
-                bitmap = watermarked
-            }
-        }
-
-        val encoded = ByteArrayOutputStream()
+        val bytes: ByteArray
         try {
+            if (watermarkEnabled) {
+                val watermarked = WatermarkPainter.apply(
+                    bitmap,
+                    WatermarkFormatter.format(takenAtMs, zone, watermarkTitle),
+                    watermarkPosition,
+                )
+                if (watermarked !== bitmap) {
+                    bitmap.recycle()
+                    bitmap = watermarked
+                }
+            }
+            val encoded = ByteArrayOutputStream()
             if (!bitmap.compress(Bitmap.CompressFormat.JPEG, quality.jpegQuality, encoded)) {
                 throw IOException("照片压缩失败")
             }
+            bytes = encoded.toByteArray()
         } finally {
-            bitmap.recycle()
+            // 叠加水印或压缩抛异常时也回收位图，避免大图内存泄漏
+            if (!bitmap.isRecycled) bitmap.recycle()
         }
         val name = PhotoNaming.photoName(takenAtMs, zone)
-        return outputStore.saveImage(encoded.toByteArray(), name, takenAtMs)
+        return outputStore.saveImage(bytes, name, takenAtMs)
     }
 
     private fun rotateIfNeeded(bitmap: Bitmap, degrees: Int): Bitmap {
