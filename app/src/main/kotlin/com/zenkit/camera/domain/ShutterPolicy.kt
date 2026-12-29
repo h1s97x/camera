@@ -43,6 +43,9 @@ object ShutterPolicy {
 
     fun canOpenSettings(recording: RecordingStatus): Boolean = recording == RecordingStatus.IDLE
 
+    /** 录像（含暂停）期间禁止打开最近拍摄预览，避免预览覆盖取景并干扰录像控制。 */
+    fun canOpenPreview(recording: RecordingStatus): Boolean = recording == RecordingStatus.IDLE
+
     fun canSwitchLens(recording: RecordingStatus, lens: CameraLens, hasFront: Boolean, hasBack: Boolean): Boolean {
         if (!canSwitchLens(recording)) return false
         return when (lens) {

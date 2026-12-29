@@ -453,6 +453,7 @@ private fun CameraScreenContent(
                             bitmap = lastCaptureBitmap,
                             loading = lastCaptureLoading,
                             loadFailed = lastCaptureFailed,
+                            enabled = state.canOpenPreview,
                             onClick = viewModel::openPreview,
                         )
                         if (state.secondaryAction != SecondaryAction.NONE) {
@@ -836,24 +837,25 @@ private fun ThumbnailButton(
     bitmap: android.graphics.Bitmap?,
     loading: Boolean,
     loadFailed: Boolean,
+    enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalCameraPalette.current
     val shape = CameraShapes.Tile
     val interaction = remember { MutableInteractionSource() }
-    val enabled = capture != null
+    val canClick = capture != null && enabled
     Box(
         modifier = modifier
             .size(52.dp)
-            .pressBounce(interaction, pressedScale = 0.9f, enabled = enabled)
+            .pressBounce(interaction, pressedScale = 0.9f, enabled = canClick)
             .clip(shape)
             .background(Color(0x66000000))
             .border(1.dp, palette.hairline, shape)
             .clickable(
                 interactionSource = interaction,
                 indication = ripple(color = Color.White.copy(alpha = 0.2f)),
-                enabled = enabled,
+                enabled = canClick,
                 role = Role.Button,
                 onClick = onClick,
             ),

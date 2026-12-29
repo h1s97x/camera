@@ -206,7 +206,7 @@ class CameraViewModel(
     }
 
     fun openPreview() {
-        if (_state.value.lastCapture == null) return
+        if (!_state.value.canOpenPreview) return
         cancelCountdown()
         _state.update { it.copy(previewVisible = true) }
     }

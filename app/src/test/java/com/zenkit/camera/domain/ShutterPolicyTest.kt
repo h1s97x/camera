@@ -115,4 +115,11 @@ class ShutterPolicyTest {
         assertFalse(ShutterPolicy.canOpenSettings(RecordingStatus.PAUSED))
         assertFalse(ShutterPolicy.canSwitchMode(RecordingStatus.PAUSED))
     }
+
+    @Test
+    fun previewLockedWhileRecordingOrPaused() {
+        assertTrue(ShutterPolicy.canOpenPreview(RecordingStatus.IDLE))
+        assertFalse(ShutterPolicy.canOpenPreview(RecordingStatus.RECORDING))
+        assertFalse(ShutterPolicy.canOpenPreview(RecordingStatus.PAUSED))
+    }
 }

@@ -572,6 +572,26 @@ class CameraViewModelTest {
     }
 
     @Test
+    fun previewBlockedWhileRecordingAndRestoredAfterStop() {
+        controller.listener!!.onPhotoSaved(PHOTO_CAPTURE)
+        bindFullCamera(controller)
+        viewModel.selectMode(CaptureMode.VIDEO)
+        controller.listener!!.onVideoStarted()
+        assertFalse(viewModel.state.value.canOpenPreview)
+        viewModel.openPreview()
+        assertFalse(viewModel.state.value.previewVisible)
+
+        controller.listener!!.onVideoPaused()
+        viewModel.openPreview()
+        assertFalse(viewModel.state.value.previewVisible)
+
+        controller.listener!!.onVideoFinalized(VIDEO_CAPTURE, null)
+        assertTrue(viewModel.state.value.canOpenPreview)
+        viewModel.openPreview()
+        assertTrue(viewModel.state.value.previewVisible)
+    }
+
+    @Test
     fun previewTogglesOnlyWithLastCapture() {
         viewModel.openPreview()
         assertFalse(viewModel.state.value.previewVisible)

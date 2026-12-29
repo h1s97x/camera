@@ -55,6 +55,9 @@ data class CameraUiState(
     val canOpenSettings: Boolean
         get() = cameraReady && ShutterPolicy.canOpenSettings(recording)
 
+    val canOpenPreview: Boolean
+        get() = lastCapture != null && ShutterPolicy.canOpenPreview(recording)
+
     val canChangeFlash: Boolean
         get() = cameraReady && hasFlashUnit
 
