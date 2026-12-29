@@ -28,6 +28,7 @@ The format is based on Keep a Changelog.
 
 ### Fixed
 
+- 设置面板在软键盘弹出、系统大字体或小屏设备上底部选项可能被遮挡且无法滑动：面板内容列改为可纵向滚动并适配 IME 边距，开启水印后的标题输入框、水印位置与网格线开关均可滚动查看与操作。
 - 快捷方式启动后切换模式，配置重建（深浅色、字号、语言）或页面恢复时模式被改回快捷方式对应的模式：`LaunchAction` 新增 `modeForLaunch(action, restoring)`，`MainActivity` 仅在首次创建（`savedInstanceState == null`）时应用快捷方式 action，`onNewIntent` 仍立即生效；新增 1 个单测。
 - Snackbar 提示一闪而过几乎不可见：原先在 `showSnackbar` 前就清除 `state.message`，状态变化使 `LaunchedEffect` 以 null 重启并取消正在展示的提示；改为展示结束后再调用 `consumeMessage()`，保存成功、无声录像提示、录像错误与空间不足拦截等反馈可正常停留数秒。
 - 视频预览退到后台或锁屏后可能继续出声：`PhotoPreviewScreen` 视频内容监听生命周期 `ON_STOP`，播放中自动暂停并同步暂停态（返回后显示继续播放键，不自动恢复）；同时暂停态不再空转进度轮询。
