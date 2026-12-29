@@ -24,10 +24,11 @@ The format is based on Keep a Changelog.
 - 水印位置可选：设置面板水印开启后新增「左下 / 右下 / 左上 / 右上」四角分段选择，`CameraSettings` 新增 `watermarkPosition`（`SettingsCodec` 增加 `wp=` 字段，旧配置缺省回退左下角），`WatermarkGeometry` 计算四角布局并供 `WatermarkPainter` 使用；新增 `WatermarkPositionTest`（5 个单测）与编解码 / ViewModel 单测。
 - 照片预览缩放：照片全屏预览支持双指缩放（1x–4x）、放大后拖动查看、双击在 1x 与 2.5x 间切换；双击改为以点击位置为中心放大到 2.5x（点击点保持原位，靠边自动夹取平移范围），再次双击还原 1x；`PhotoZoomPolicy.toggle` 新增点击坐标与视图尺寸参数，新增 4 个边界单测。
 - 领域枚举契约单测：新增 `CameraModeTest` / `CameraQualityTest`（7 个单测）覆盖镜头切换、闪光灯三档循环与录像补光开关、模式文案、照片 / 视频画质标签与存储门槛递增。
-- 单测补齐：`SettingsCodec` / `LastCaptureCodec` / `RecordingTimer` / `ZoomPolicy` / `PermissionPolicy` / `RecordingStoragePolicy` / `WatermarkFormatter` / `ShutterPolicy` / `PhotoNaming` / `LaunchAction` 与 `CameraViewModel` 补充边界与异常场景测试，单测总数 74 → 154。
+- 单测补齐：`SettingsCodec` / `LastCaptureCodec` / `RecordingTimer` / `ZoomPolicy` / `PermissionPolicy` / `RecordingStoragePolicy` / `WatermarkFormatter` / `ShutterPolicy` / `PhotoNaming` / `LaunchAction` 与 `CameraViewModel` 补充边界与异常场景测试，单测总数 74 → 155。
 
 ### Fixed
 
+- 快捷方式启动后切换模式，配置重建（深浅色、字号、语言）或页面恢复时模式被改回快捷方式对应的模式：`LaunchAction` 新增 `modeForLaunch(action, restoring)`，`MainActivity` 仅在首次创建（`savedInstanceState == null`）时应用快捷方式 action，`onNewIntent` 仍立即生效；新增 1 个单测。
 - Snackbar 提示一闪而过几乎不可见：原先在 `showSnackbar` 前就清除 `state.message`，状态变化使 `LaunchedEffect` 以 null 重启并取消正在展示的提示；改为展示结束后再调用 `consumeMessage()`，保存成功、无声录像提示、录像错误与空间不足拦截等反馈可正常停留数秒。
 - 视频预览退到后台或锁屏后可能继续出声：`PhotoPreviewScreen` 视频内容监听生命周期 `ON_STOP`，播放中自动暂停并同步暂停态（返回后显示继续播放键，不自动恢复）；同时暂停态不再空转进度轮询。
 - 相机短暂不可用时录制中无法停止录像：`CameraUiState` 新增 `canPressShutter`，停止录像动作在相机未就绪时仍可按下快门，确保能结束并保存当前录像；`ShutterButton` 改用该属性，新增 1 个 UiState 单测。
