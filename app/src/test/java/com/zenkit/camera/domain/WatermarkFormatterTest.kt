@@ -14,7 +14,7 @@ class WatermarkFormatterTest {
         val millis = java.time.ZonedDateTime.of(2026, 12, 28, 20, 15, 0, 0, shanghai)
             .toInstant().toEpochMilli()
         val text = WatermarkFormatter.format(millis, shanghai)
-        assertEquals("ZenKit 相机", text.title)
+        assertEquals("相机", text.title)
         assertEquals("2026年12月28日 周一 20:15", text.datetime)
     }
 

@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to ZenKit Camera will be documented in this file.
+All notable changes to Camera will be documented in this file.
 
 The format is based on Keep a Changelog.
 
@@ -19,6 +19,7 @@ The format is based on Keep a Changelog.
 
 ### Changed
 
+- 水印默认标题由「ZenKit 相机」改为「相机」：`WatermarkFormatter.TITLE` 与设置面板水印说明同步去掉品牌前缀，单测断言同步更新。
 - 取景画幅与成片一致：预览容器改为按成片比例居中显示（照片 3:4、视频 9:16，切换模式时平滑过渡），并通过 CameraX `ViewPort` 让预览、拍照与录像共享同一裁剪区域，不再因全屏 `FILL_CENTER` 裁切导致取景与成片视野不一致；设备不接受该画幅时自动退回默认绑定；`CameraController` 新增 `setCaptureMode`，新增 1 个单测。
 - 权限引导页重设计：顶部径向光晕 + 外圈光环 / 渐变圆 / 白色相机图标主视觉，标题、说明、主按钮（52dp 胶囊 + 暖色投影）、隐私承诺胶囊错峰入场；被拒后展开次按钮与提示文案；主按钮 / 次按钮加入按压回弹、水波纹与触感；权限闸门与取景页之间改为淡入缩放过渡。
 - 全屏预览动效与状态：照片 / 视频预览固定深色背景，顶部信息与底部「已保存到 DCIM/Camera」胶囊错峰入场；照片加载改为居中转圈 + 文案、失败改为空态块、加载完成淡入并轻微缩放；视频准备 / 失败 / 暂停态分别展示加载块、空态块与弹性弹出的继续播放键，切换播放暂停带触感；预览覆盖层开启 / 关闭改为淡入缩放过渡。

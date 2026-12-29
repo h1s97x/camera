@@ -13,7 +13,7 @@ data class WatermarkText(
 /** 照片水印文案：机型 + 中文日期时间与星期。 */
 object WatermarkFormatter {
 
-    const val TITLE = "ZenKit 相机"
+    const val TITLE = "相机"
     private const val PATTERN = "yyyy年M月d日 EEE HH:mm"
 
     fun format(timestampMs: Long, zone: ZoneId = ZoneId.systemDefault()): WatermarkText {

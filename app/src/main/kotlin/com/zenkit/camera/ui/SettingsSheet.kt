@@ -208,7 +208,7 @@ fun SettingsSheet(
                     CameraSettingCard(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp)) {
                         CameraToggleRow(
                             title = "水印",
-                            subtitle = "在照片左下角添加「ZenKit 相机」与拍摄时间（仅照片）",
+                            subtitle = "在照片左下角添加「相机」与拍摄时间（仅照片）",
                             checked = settings.watermarkEnabled,
                             onCheckedChange = onWatermark,
                         )
