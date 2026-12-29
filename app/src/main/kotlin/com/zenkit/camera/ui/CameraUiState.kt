@@ -47,6 +47,11 @@ data class CameraUiState(
     val secondaryAction: SecondaryAction
         get() = ShutterPolicy.secondaryAction(mode, recording)
 
+    /** 快门是否可点击：相机就绪且动作有效；录制中即使相机短暂不可用也允许停止并保存。 */
+    val canPressShutter: Boolean
+        get() = shutterAction != ShutterAction.NONE &&
+            (cameraReady || shutterAction == ShutterAction.STOP_VIDEO)
+
     /** 快门按钮的无障碍朗读文案，随倒计时 / 处理中 / 屏幕补光 / 录像状态变化。 */
     val shutterLabel: String
         get() = when {

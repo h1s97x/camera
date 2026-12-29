@@ -959,7 +959,7 @@ private fun ShutterButton(
     val haptics = rememberCameraHaptics()
     val interaction = remember { MutableInteractionSource() }
     val action = state.shutterAction
-    val enabled = state.cameraReady && action != ShutterAction.NONE
+    val enabled = state.canPressShutter
     val isPhoto = state.mode == CaptureMode.PHOTO
     val recording = state.recording != RecordingStatus.IDLE
 
