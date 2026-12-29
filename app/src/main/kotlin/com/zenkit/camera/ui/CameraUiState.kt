@@ -24,6 +24,8 @@ data class CameraUiState(
     val remainingMs: Long? = null,
     /** 倒计时拍照剩余秒数；0 表示未在倒计时。 */
     val countdownSecondsLeft: Int = 0,
+    /** 前置屏幕补光是否正在点亮（亮屏期间快门不可重复触发）。 */
+    val screenFlashActive: Boolean = false,
     val photoBusy: Boolean = false,
     val zoomRatio: Float = 1f,
     val minZoomRatio: Float = 1f,
@@ -40,7 +42,7 @@ data class CameraUiState(
     val message: String? = null,
 ) {
     val shutterAction: ShutterAction
-        get() = ShutterPolicy.shutterAction(mode, recording, photoBusy)
+        get() = if (screenFlashActive) ShutterAction.NONE else ShutterPolicy.shutterAction(mode, recording, photoBusy)
 
     val secondaryAction: SecondaryAction
         get() = ShutterPolicy.secondaryAction(mode, recording)

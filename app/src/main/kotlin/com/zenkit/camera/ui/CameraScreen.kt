@@ -227,9 +227,11 @@ private fun CameraScreenContent(
         }
     }
 
-    // 倒计时 / 录像计时：倒计时或录制 / 暂停期间周期刷新，空闲时停掉
-    LaunchedEffect(state.recording, state.isCountingDown) {
-        if (state.recording == RecordingStatus.IDLE && !state.isCountingDown) return@LaunchedEffect
+    // 倒计时 / 屏幕补光 / 录像计时：倒计时、补光或录制 / 暂停期间周期刷新，空闲时停掉
+    LaunchedEffect(state.recording, state.isCountingDown, state.screenFlashActive) {
+        if (state.recording == RecordingStatus.IDLE && !state.isCountingDown && !state.screenFlashActive) {
+            return@LaunchedEffect
+        }
         while (true) {
             viewModel.tick()
             delay(100L)
@@ -485,6 +487,16 @@ private fun CameraScreenContent(
                     }
                 }
             }
+        }
+
+        // 前置屏幕补光：亮屏期间全屏纯白并拦截触控，避免重复触发快门或误切设置
+        if (state.screenFlashActive) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.White)
+                    .pointerInput(Unit) { detectTapGestures { } },
+            )
         }
 
         // 相机不可用提示卡片

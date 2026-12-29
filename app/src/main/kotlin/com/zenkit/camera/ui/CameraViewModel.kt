@@ -17,6 +17,7 @@ import com.zenkit.camera.domain.PhotoQuality
 import com.zenkit.camera.domain.RecordingStatus
 import com.zenkit.camera.domain.RecordingStoragePolicy
 import com.zenkit.camera.domain.RecordingTimer
+import com.zenkit.camera.domain.ScreenFlashPolicy
 import com.zenkit.camera.domain.SecondaryAction
 import com.zenkit.camera.domain.ShutterAction
 import com.zenkit.camera.domain.VideoQuality
@@ -49,6 +50,7 @@ class CameraViewModel(
 
     private var timer = RecordingTimer()
     private var countdownEndsAt: Long? = null
+    private var screenFlashUntil: Long? = null
 
     init {
         controller.listener = this
@@ -96,7 +98,13 @@ class CameraViewModel(
                     cancelCountdown()
                 } else {
                     val seconds = _state.value.settings.countdownSeconds
-                    if (seconds > 0) startCountdown(seconds) else controller.takePhoto()
+                    if (seconds > 0) {
+                        startCountdown(seconds)
+                    } else if (usesScreenFlash()) {
+                        startScreenFlash()
+                    } else {
+                        controller.takePhoto()
+                    }
                 }
             }
             ShutterAction.START_VIDEO -> {
@@ -144,7 +152,7 @@ class CameraViewModel(
         controller.focus(x, y)
     }
 
-    /** 倒计时与录像计时 / 剩余可录时长刷新，由界面在倒计时或录制期间周期调用。 */
+    /** 倒计时、前置屏幕补光与录像计时 / 剩余可录时长刷新，由界面在倒计时、补光或录制期间周期调用。 */
     fun tick() {
         val endsAt = countdownEndsAt
         if (endsAt != null) {
@@ -152,13 +160,19 @@ class CameraViewModel(
             if (remaining <= 0L) {
                 countdownEndsAt = null
                 _state.update { it.copy(countdownSecondsLeft = 0) }
-                controller.takePhoto()
+                if (usesScreenFlash()) startScreenFlash() else controller.takePhoto()
             } else {
                 val left = ((remaining + 999L) / 1000L).toInt()
                 if (left != _state.value.countdownSecondsLeft) {
                     _state.update { it.copy(countdownSecondsLeft = left) }
                 }
             }
+        }
+        val flashUntil = screenFlashUntil
+        if (flashUntil != null && elapsedClock() >= flashUntil) {
+            screenFlashUntil = null
+            _state.update { it.copy(screenFlashActive = false) }
+            controller.takePhoto()
         }
         val current = _state.value
         if (current.recording == RecordingStatus.IDLE) return
@@ -325,11 +339,22 @@ class CameraViewModel(
         _state.update { it.copy(countdownSecondsLeft = seconds) }
     }
 
-    /** 取消进行中的倒计时（切换模式 / 镜头、打开设置或预览、退到后台、相机不可用时调用）。 */
+    private fun usesScreenFlash(): Boolean {
+        val current = _state.value
+        return ScreenFlashPolicy.shouldFlash(current.lens, current.flashMode, current.mode)
+    }
+
+    private fun startScreenFlash() {
+        screenFlashUntil = elapsedClock() + ScreenFlashPolicy.LIGHT_MS
+        _state.update { it.copy(screenFlashActive = true) }
+    }
+
+    /** 取消进行中的倒计时或前置屏幕补光（切换模式 / 镜头、打开设置或预览、退到后台、相机不可用时调用）。 */
     fun cancelCountdown() {
-        if (countdownEndsAt == null) return
+        if (countdownEndsAt == null && screenFlashUntil == null) return
         countdownEndsAt = null
-        _state.update { it.copy(countdownSecondsLeft = 0) }
+        screenFlashUntil = null
+        _state.update { it.copy(countdownSecondsLeft = 0, screenFlashActive = false) }
     }
 
     private fun applyFlashAndTorch(flash: FlashMode, mode: CaptureMode) {
