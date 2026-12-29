@@ -31,6 +31,7 @@ class CameraUiStateTest {
         assertEquals(SecondaryAction.NONE, state.secondaryAction)
         assertFalse(state.isRecording)
         assertFalse(state.isCountingDown)
+        assertFalse(state.screenFlashActive)
         assertFalse(state.controlsLocked)
         assertFalse(state.canOpenPreview)
         assertFalse(state.canOpenSettings)
@@ -98,6 +99,18 @@ class CameraUiStateTest {
         assertTrue(state.canChangeFlash)
         assertTrue(state.canOpenSettings)
         assertEquals(ShutterAction.NONE, state.shutterAction)
+    }
+
+    @Test
+    fun screenFlashDisablesShutterUntilCapture() {
+        val state = CameraUiState(
+            lens = com.zenkit.camera.domain.CameraLens.FRONT,
+            flashMode = com.zenkit.camera.domain.FlashMode.ON,
+            cameraReady = true,
+            screenFlashActive = true,
+        )
+        assertEquals(ShutterAction.NONE, state.shutterAction)
+        assertEquals(ShutterAction.TAKE_PHOTO, state.copy(screenFlashActive = false).shutterAction)
     }
 
     @Test

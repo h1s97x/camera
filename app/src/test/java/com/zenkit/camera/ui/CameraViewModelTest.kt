@@ -11,6 +11,7 @@ import com.zenkit.camera.domain.LastCapture
 import com.zenkit.camera.domain.MediaKind
 import com.zenkit.camera.domain.PhotoQuality
 import com.zenkit.camera.domain.RecordingStatus
+import com.zenkit.camera.domain.ScreenFlashPolicy
 import com.zenkit.camera.domain.SecondaryAction
 import com.zenkit.camera.domain.ShutterAction
 import com.zenkit.camera.domain.VideoQuality
@@ -881,6 +882,88 @@ class CameraViewModelTest {
         now += 1_000L
         vm.tick()
         assertFalse(vm.state.value.isCountingDown)
+        assertEquals(listOf("takePhoto"), controller.calls)
+    }
+
+    @Test
+    fun frontScreenFlashLightsBeforePhotoAndIgnoresRepeatedShutter() {
+        val vm = CameraViewModel(controller, preferences) { now }
+        bindFullCamera(controller)
+        vm.cycleFlash()
+        vm.cycleFlash()
+        assertEquals(FlashMode.ON, vm.state.value.flashMode)
+        vm.switchLens()
+        bindFullCamera(controller, lens = CameraLens.FRONT, hasFlashUnit = false)
+        controller.calls.clear()
+
+        vm.onShutterClick(audioEnabled = true)
+        assertTrue(vm.state.value.screenFlashActive)
+        assertEquals(ShutterAction.NONE, vm.state.value.shutterAction)
+        assertTrue(controller.calls.isEmpty())
+
+        // 亮屏期间重复点击快门被忽略
+        vm.onShutterClick(audioEnabled = true)
+        now += ScreenFlashPolicy.LIGHT_MS - 1
+        vm.tick()
+        assertTrue(vm.state.value.screenFlashActive)
+        assertTrue(controller.calls.isEmpty())
+
+        now += 1
+        vm.tick()
+        assertFalse(vm.state.value.screenFlashActive)
+        assertEquals(listOf("takePhoto"), controller.calls)
+    }
+
+    @Test
+    fun screenFlashTriggersAfterCountdownAndCancelStopsPendingCapture() {
+        val prefs = FakePreferences(settings = CameraSettings(countdownSeconds = 3))
+        val vm = CameraViewModel(controller, prefs) { now }
+        bindFullCamera(controller)
+        vm.cycleFlash()
+        vm.cycleFlash()
+        vm.switchLens()
+        bindFullCamera(controller, lens = CameraLens.FRONT, hasFlashUnit = false)
+        controller.calls.clear()
+
+        vm.onShutterClick(audioEnabled = true)
+        assertTrue(vm.state.value.isCountingDown)
+        assertFalse(vm.state.value.screenFlashActive)
+
+        now += 3_000L
+        vm.tick()
+        assertFalse(vm.state.value.isCountingDown)
+        assertTrue(vm.state.value.screenFlashActive)
+        assertTrue(controller.calls.isEmpty())
+
+        // 亮屏期间打开设置会取消补光，不应在面板后方拍照
+        vm.openSettings()
+        assertFalse(vm.state.value.screenFlashActive)
+        now += 1_000L
+        vm.tick()
+        assertTrue(controller.calls.isEmpty())
+
+        // 再次倒计时拍照并让补光自然完成
+        vm.closeSettings()
+        vm.onShutterClick(audioEnabled = true)
+        now += 3_000L
+        vm.tick()
+        assertTrue(vm.state.value.screenFlashActive)
+        now += ScreenFlashPolicy.LIGHT_MS
+        vm.tick()
+        assertFalse(vm.state.value.screenFlashActive)
+        assertEquals(listOf("takePhoto"), controller.calls)
+    }
+
+    @Test
+    fun backCameraFlashOnTakesPhotoImmediatelyWithoutScreenFlash() {
+        val vm = CameraViewModel(controller, preferences) { now }
+        bindFullCamera(controller)
+        vm.cycleFlash()
+        vm.cycleFlash()
+        controller.calls.clear()
+
+        vm.onShutterClick(audioEnabled = true)
+        assertFalse(vm.state.value.screenFlashActive)
         assertEquals(listOf("takePhoto"), controller.calls)
     }
 }
