@@ -28,6 +28,7 @@ The format is based on Keep a Changelog.
 
 ### Fixed
 
+- 拍照后处理与存储边界加固：`PhotoSaver` 在叠加水印或压缩抛异常时也回收位图，避免大图内存泄漏；`MediaOutputStore.availableBytes()` 在外部目录 `usableSpace` 返回 0（目录缺失 / 不可访问）时回退到内部目录或按未知空间处理，避免误判空间不足拦截录像；旧系统（Android 9 及以下）创建相机目录失败与相册索引写入异常时给出明确失败并清理已落盘的孤立照片文件。
 - 水印标题按 UTF-16 字符数截断可能把 emoji 等代理对切成半个字符：`WatermarkFormatter` 新增 `limitTitle` 按码点截断到最多 12 个字，`sanitizeTitle`、`SettingsCodec.decode` 与 `CameraViewModel.setWatermarkTitle` 统一改用，保证 emoji 在边界处不被截坏；新增 4 个单测。
 - 设置面板在软键盘弹出、系统大字体或小屏设备上底部选项可能被遮挡且无法滑动：面板内容列改为可纵向滚动并适配 IME 边距，开启水印后的标题输入框、水印位置与网格线开关均可滚动查看与操作。
 - 快捷方式启动后切换模式，配置重建（深浅色、字号、语言）或页面恢复时模式被改回快捷方式对应的模式：`LaunchAction` 新增 `modeForLaunch(action, restoring)`，`MainActivity` 仅在首次创建（`savedInstanceState == null`）时应用快捷方式 action，`onNewIntent` 仍立即生效；新增 1 个单测。
