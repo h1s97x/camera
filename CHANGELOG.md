@@ -10,6 +10,10 @@ The format is based on Keep a Changelog.
 
 - 通用交互与状态组件：`CameraHaptics` / `rememberCameraHaptics` 统一 tick / select / longPress / confirm / reject 触感，`Modifier.pressBounce` 按压回弹，`CameraReveal` 错峰入场；新增 `CameraSettingCard`、`CameraHairline`、`CameraPillButton`、`CameraLoadingBlock`、`CameraEmptyBlock`、`CameraShimmerBox`。
 
+### Fixed
+
+- 权限被永久拒绝后仍可前往系统设置：记录是否曾发起过权限申请，并结合 `shouldShowRequestPermissionRationale` 判定永久拒绝；永久拒绝时主按钮直接变为「前往系统设置开启权限」并跳转应用详情页，不再重复弹窗无效的授权申请（`PermissionPolicy.required` / `isPermanentlyDenied`，新增 2 个单测）。
+
 ### Changed
 
 - 权限引导页重设计：顶部径向光晕 + 外圈光环 / 渐变圆 / 白色相机图标主视觉，标题、说明、主按钮（52dp 胶囊 + 暖色投影）、隐私承诺胶囊错峰入场；被拒后展开次按钮与提示文案；主按钮 / 次按钮加入按压回弹、水波纹与触感；权限闸门与取景页之间改为淡入缩放过渡。

@@ -62,11 +62,14 @@ fun PermissionScreen(
     onRequest: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    permanentlyDenied: Boolean = false,
 ) {
     val palette = LocalCameraPalette.current
     val haptics = rememberCameraHaptics()
     val requestInteraction = remember { MutableInteractionSource() }
     val settingsInteraction = remember { MutableInteractionSource() }
+    val showSettingsEntry = denied && !permanentlyDenied
+    val showGuide = denied || permanentlyDenied
 
     var entered by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { entered = true }
@@ -189,13 +192,17 @@ fun PermissionScreen(
                                 role = Role.Button,
                                 onClick = {
                                     haptics.tick()
-                                    onRequest()
+                                    if (permanentlyDenied) onOpenSettings() else onRequest()
                                 },
                             ),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = if (denied) "重新授权" else "允许使用相机",
+                            text = when {
+                                permanentlyDenied -> "前往系统设置开启权限"
+                                denied -> "重新授权"
+                                else -> "允许使用相机"
+                            },
                             fontSize = 16.sp,
                             lineHeight = 22.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -206,38 +213,40 @@ fun PermissionScreen(
                 }
             }
 
-            // 被拒后展开：次按钮（前往系统设置）+ 提示文案
+            // 被拒后展开：系统仍可弹窗时提供次按钮（前往系统设置），永久拒绝时仅保留提示文案
             AnimatedVisibility(
-                visible = denied,
+                visible = showGuide,
                 enter = fadeIn(CameraMotion.mediumTween()) + expandVertically(CameraMotion.mediumTween()),
                 exit = fadeOut(CameraMotion.fastTween()) + shrinkVertically(CameraMotion.fastTween()),
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Spacer(Modifier.height(12.dp))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(0.76f)
-                            .height(46.dp)
-                            .pressBounce(settingsInteraction, pressedScale = 0.95f)
-                            .clip(CameraShapes.Pill)
-                            .background(palette.surface)
-                            .border(1.dp, palette.hairline, CameraShapes.Pill)
-                            .clickable(
-                                interactionSource = settingsInteraction,
-                                indication = ripple(color = palette.accent.copy(alpha = 0.2f)),
-                                role = Role.Button,
-                                onClick = {
-                                    haptics.tick()
-                                    onOpenSettings()
-                                },
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = "前往系统设置开启权限",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = palette.onAccentSoft,
-                        )
+                    if (showSettingsEntry) {
+                        Spacer(Modifier.height(12.dp))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.76f)
+                                .height(46.dp)
+                                .pressBounce(settingsInteraction, pressedScale = 0.95f)
+                                .clip(CameraShapes.Pill)
+                                .background(palette.surface)
+                                .border(1.dp, palette.hairline, CameraShapes.Pill)
+                                .clickable(
+                                    interactionSource = settingsInteraction,
+                                    indication = ripple(color = palette.accent.copy(alpha = 0.2f)),
+                                    role = Role.Button,
+                                    onClick = {
+                                        haptics.tick()
+                                        onOpenSettings()
+                                    },
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "前往系统设置开启权限",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = palette.onAccentSoft,
+                            )
+                        }
                     }
                     Spacer(Modifier.height(10.dp))
                     Text(

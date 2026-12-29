@@ -80,6 +80,8 @@ private class FakePreferences(
 ) : CameraPreferences {
     var settingsSaves = 0
     var captureSaves = 0
+    var permissionRequested = false
+    var permissionMarks = 0
 
     override fun loadSettings(): CameraSettings = settings
 
@@ -93,6 +95,13 @@ private class FakePreferences(
     override fun saveLastCapture(capture: LastCapture) {
         lastCapture = capture
         captureSaves++
+    }
+
+    override fun wasPermissionRequested(): Boolean = permissionRequested
+
+    override fun markPermissionRequested() {
+        permissionRequested = true
+        permissionMarks++
     }
 }
 

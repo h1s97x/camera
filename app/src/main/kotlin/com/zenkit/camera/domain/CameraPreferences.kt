@@ -6,4 +6,9 @@ interface CameraPreferences {
     fun saveSettings(settings: CameraSettings)
     fun loadLastCapture(): LastCapture?
     fun saveLastCapture(capture: LastCapture)
+
+    /** 是否曾经发起过权限申请（用于区分首次引导与永久拒绝）。 */
+    fun wasPermissionRequested(): Boolean
+
+    fun markPermissionRequested()
 }

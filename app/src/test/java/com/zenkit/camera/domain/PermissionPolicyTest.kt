@@ -46,4 +46,31 @@ class PermissionPolicyTest {
         assertTrue(PermissionPolicy.canRecordAudio(setOf(PermissionPolicy.RECORD_AUDIO)))
         assertFalse(PermissionPolicy.canRecordAudio(setOf(PermissionPolicy.CAMERA)))
     }
+
+    @Test
+    fun requiredPermissionsExcludeOptionalAudio() {
+        assertEquals(listOf(PermissionPolicy.CAMERA), PermissionPolicy.required(29))
+        assertEquals(listOf(PermissionPolicy.CAMERA), PermissionPolicy.required(36))
+        assertEquals(
+            listOf(PermissionPolicy.CAMERA, PermissionPolicy.WRITE_EXTERNAL_STORAGE),
+            PermissionPolicy.required(28),
+        )
+        assertEquals(
+            listOf(PermissionPolicy.CAMERA, PermissionPolicy.WRITE_EXTERNAL_STORAGE),
+            PermissionPolicy.required(26),
+        )
+    }
+
+    @Test
+    fun permanentDenialNeedsRequestHistoryAndNoRationale() {
+        // 首次进入尚未申请：不算永久拒绝
+        assertFalse(PermissionPolicy.isPermanentlyDenied(hasAccess = false, everRequested = false, canShowRationale = false))
+        // 已申请过但系统仍允许展示理由：还能再次弹窗申请
+        assertFalse(PermissionPolicy.isPermanentlyDenied(hasAccess = false, everRequested = true, canShowRationale = true))
+        // 已申请过且系统不再允许展示理由：判定永久拒绝
+        assertTrue(PermissionPolicy.isPermanentlyDenied(hasAccess = false, everRequested = true, canShowRationale = false))
+        // 已授权：无论历史如何都不进入拒绝分支
+        assertFalse(PermissionPolicy.isPermanentlyDenied(hasAccess = true, everRequested = true, canShowRationale = false))
+        assertFalse(PermissionPolicy.isPermanentlyDenied(hasAccess = true, everRequested = false, canShowRationale = false))
+    }
 }

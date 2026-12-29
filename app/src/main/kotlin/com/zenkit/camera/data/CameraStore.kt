@@ -26,9 +26,16 @@ class CameraStore(context: Context) : CameraPreferences {
         prefs.edit().putString(KEY_LAST_CAPTURE, LastCaptureCodec.encode(capture)).apply()
     }
 
+    override fun wasPermissionRequested(): Boolean = prefs.getBoolean(KEY_PERMISSION_REQUESTED, false)
+
+    override fun markPermissionRequested() {
+        prefs.edit().putBoolean(KEY_PERMISSION_REQUESTED, true).apply()
+    }
+
     companion object {
         const val PREFS_NAME = "camera_prefs"
         const val KEY_SETTINGS = "camera_settings"
         const val KEY_LAST_CAPTURE = "last_capture"
+        const val KEY_PERMISSION_REQUESTED = "permission_requested"
     }
 }

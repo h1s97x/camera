@@ -34,6 +34,7 @@ class MainActivity : ComponentActivity() {
                 viewModel = viewModel,
                 controller = controller,
                 previewLoader = previewLoader,
+                preferences = container.cameraStore,
             )
         }
     }

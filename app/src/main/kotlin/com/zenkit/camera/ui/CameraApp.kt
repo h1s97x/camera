@@ -44,6 +44,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.zenkit.camera.camera.CameraXController
 import com.zenkit.camera.data.MediaPreviewLoader
+import com.zenkit.camera.domain.CameraPreferences
 import com.zenkit.camera.domain.PermissionPolicy
 import com.zenkit.camera.ui.theme.CameraMotion
 import com.zenkit.camera.ui.theme.CameraTheme
@@ -55,9 +56,15 @@ fun CameraApp(
     viewModel: CameraViewModel,
     controller: CameraXController,
     previewLoader: MediaPreviewLoader,
+    preferences: CameraPreferences,
 ) {
     CameraTheme {
-        CameraContent(viewModel = viewModel, controller = controller, previewLoader = previewLoader)
+        CameraContent(
+            viewModel = viewModel,
+            controller = controller,
+            previewLoader = previewLoader,
+            preferences = preferences,
+        )
     }
 }
 
@@ -66,6 +73,7 @@ private fun CameraContent(
     viewModel: CameraViewModel,
     controller: CameraXController,
     previewLoader: MediaPreviewLoader,
+    preferences: CameraPreferences,
 ) {
     val palette = LocalCameraPalette.current
     val context = LocalContext.current
@@ -75,26 +83,34 @@ private fun CameraContent(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
+    fun canShowRationale(): Boolean {
+        val host = activity ?: return false
+        return PermissionPolicy.required(sdkInt).any { host.shouldShowRequestPermissionRationale(it) }
+    }
+
     var grants by remember { mutableStateOf(readGrants(context, sdkInt)) }
-    var denied by remember { mutableStateOf(false) }
+    var everRequested by remember { mutableStateOf(preferences.wasPermissionRequested()) }
+    var canRationale by remember { mutableStateOf(canShowRationale()) }
 
     val permissions = remember(sdkInt) { PermissionPolicy.requested(sdkInt).toTypedArray() }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) {
-        val now = readGrants(context, sdkInt)
-        grants = now
-        denied = !PermissionPolicy.hasCameraAccess(sdkInt, now)
+        if (!everRequested) {
+            everRequested = true
+            preferences.markPermissionRequested()
+        }
+        grants = readGrants(context, sdkInt)
+        canRationale = canShowRationale()
     }
 
-    // 从系统设置返回时重新检查权限（用户可能手动开启 / 关闭）
+    // 从系统设置返回时重新检查权限（用户可能手动开启 / 关闭）与申请理由可用性
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                val now = readGrants(context, sdkInt)
-                grants = now
-                if (PermissionPolicy.hasCameraAccess(sdkInt, now)) denied = false
+                grants = readGrants(context, sdkInt)
+                canRationale = canShowRationale()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -111,6 +127,8 @@ private fun CameraContent(
     }
 
     val cameraAccess = PermissionPolicy.hasCameraAccess(sdkInt, grants)
+    val denied = !cameraAccess && everRequested
+    val permanentlyDenied = PermissionPolicy.isPermanentlyDenied(cameraAccess, everRequested, canRationale)
 
     // 状态栏 / 导航栏图标对比度：权限页与浅色系统用深色图标，取景页相机黑场或系统深色用浅色图标
     LaunchedEffect(activity, cameraAccess, systemDark) {
@@ -132,6 +150,7 @@ private fun CameraContent(
             if (!access) {
                 PermissionScreen(
                     denied = denied,
+                    permanentlyDenied = permanentlyDenied,
                     onRequest = { permissionLauncher.launch(permissions) },
                     onOpenSettings = { openAppSettings(context) },
                 )

@@ -16,11 +16,22 @@ object PermissionPolicy {
         if (sdkInt <= LEGACY_STORAGE_MAX_SDK) add(WRITE_EXTERNAL_STORAGE)
     }
 
-    /** 相机可用条件：已授权相机；旧系统还需存储写权限才能保存到系统相册。 */
-    fun hasCameraAccess(sdkInt: Int, granted: Set<String>): Boolean {
-        if (CAMERA !in granted) return false
-        return sdkInt > LEGACY_STORAGE_MAX_SDK || WRITE_EXTERNAL_STORAGE in granted
+    /** 进入取景所需的最小权限集合（相机；旧系统还需存储写权限），不含可选的麦克风。 */
+    fun required(sdkInt: Int): List<String> = buildList {
+        add(CAMERA)
+        if (sdkInt <= LEGACY_STORAGE_MAX_SDK) add(WRITE_EXTERNAL_STORAGE)
     }
+
+    /** 相机可用条件：已授权相机；旧系统还需存储写权限才能保存到系统相册。 */
+    fun hasCameraAccess(sdkInt: Int, granted: Set<String>): Boolean =
+        required(sdkInt).all { it in granted }
+
+    /**
+     * 永久拒绝判定：未拿到访问权、至少申请过一次、且系统不再允许展示申请理由
+     * （shouldShowRequestPermissionRationale 全为 false）。此时再次申请系统也不会弹窗，只能引导去系统设置。
+     */
+    fun isPermanentlyDenied(hasAccess: Boolean, everRequested: Boolean, canShowRationale: Boolean): Boolean =
+        !hasAccess && everRequested && !canShowRationale
 
     /** 麦克风权限只影响录像是否带声音，不阻塞录制。 */
     fun canRecordAudio(granted: Set<String>): Boolean = RECORD_AUDIO in granted
