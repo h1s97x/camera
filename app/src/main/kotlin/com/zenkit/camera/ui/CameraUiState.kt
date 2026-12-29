@@ -38,7 +38,7 @@ data class CameraUiState(
     val lastCapture: LastCapture? = null,
     val previewVisible: Boolean = false,
     val settingsVisible: Boolean = false,
-    /** 一次性提示文案（Snackbar），展示后调用 consumeMessage 清除。 */
+    /** 一次性提示文案（Snackbar），展示结束后调用 consumeMessage 清除。 */
     val message: String? = null,
 ) {
     val shutterAction: ShutterAction

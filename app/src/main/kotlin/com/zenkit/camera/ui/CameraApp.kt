@@ -113,13 +113,11 @@ private fun CameraContent(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // 保存结果 / 引擎错误等一次性提示统一走 Snackbar
+    // 保存结果 / 引擎错误等一次性提示统一走 Snackbar；展示结束后再清除，避免 key 变为 null 重启 effect 把提示立即取消
     LaunchedEffect(state.message) {
-        val message = state.message
-        if (message != null) {
-            viewModel.consumeMessage()
-            snackbarHostState.showSnackbar(message)
-        }
+        val message = state.message ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(message)
+        viewModel.consumeMessage()
     }
 
     val cameraAccess = PermissionPolicy.hasCameraAccess(sdkInt, grants)
