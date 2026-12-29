@@ -1,5 +1,7 @@
 package com.zenkit.camera.camera
 
+import androidx.camera.view.PreviewView
+import androidx.lifecycle.LifecycleOwner
 import com.zenkit.camera.domain.CameraLens
 import com.zenkit.camera.domain.CameraSettings
 import com.zenkit.camera.domain.CaptureMode
@@ -33,6 +35,15 @@ interface CameraController {
     }
 
     var listener: Listener?
+
+    /** 绑定预览视图与生命周期；重复调用会重新绑定到新的视图 / 生命周期（配置重建后复用同一实例）。 */
+    fun attach(owner: LifecycleOwner, view: PreviewView) {}
+
+    /** 解绑预览并停止正在进行的录像；不负责清空 [listener]。 */
+    fun detach() {}
+
+    /** 打开相机失败后重试：重新初始化或重新绑定。 */
+    fun retry() {}
 
     /** 画质等设置变化时调用；引擎内部只在需要时重新绑定用例。 */
     fun updateSettings(settings: CameraSettings)

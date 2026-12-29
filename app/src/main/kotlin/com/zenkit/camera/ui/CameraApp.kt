@@ -42,7 +42,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.zenkit.camera.camera.CameraXController
 import com.zenkit.camera.data.MediaPreviewLoader
 import com.zenkit.camera.domain.CameraPreferences
 import com.zenkit.camera.domain.PermissionPolicy
@@ -54,14 +53,12 @@ import com.zenkit.camera.ui.theme.LocalCameraPalette
 @Composable
 fun CameraApp(
     viewModel: CameraViewModel,
-    controller: CameraXController,
     previewLoader: MediaPreviewLoader,
     preferences: CameraPreferences,
 ) {
     CameraTheme {
         CameraContent(
             viewModel = viewModel,
-            controller = controller,
             previewLoader = previewLoader,
             preferences = preferences,
         )
@@ -71,7 +68,6 @@ fun CameraApp(
 @Composable
 private fun CameraContent(
     viewModel: CameraViewModel,
-    controller: CameraXController,
     previewLoader: MediaPreviewLoader,
     preferences: CameraPreferences,
 ) {
@@ -157,7 +153,7 @@ private fun CameraContent(
             } else {
                 CameraScreen(
                     state = state,
-                    controller = controller,
+                    controller = viewModel.controller,
                     viewModel = viewModel,
                     previewLoader = previewLoader,
                     audioGranted = PermissionPolicy.canRecordAudio(grants),

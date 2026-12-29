@@ -15,16 +15,18 @@ class MainActivity : ComponentActivity() {
 
     private val container get() = (application as CameraApplication).container
 
-    private val controller: CameraXController by lazy {
-        CameraXController(
-            context = applicationContext,
-            photoSaver = container.photoSaver,
-            outputStore = container.mediaOutputStore,
-        )
-    }
-
     private val viewModel: CameraViewModel by viewModels {
-        CameraViewModel.factory(controller, container.cameraStore, container.mediaOutputStore::availableBytes)
+        // 控制器与 ViewModel 生命周期绑定：配置重建（深浅色、字号、语言切换）时复用同一实例，避免界面与
+        // ViewModel 各持有一个控制器导致预览绑定失效；Activity 真正销毁时由 ViewModel.onCleared 释放。
+        CameraViewModel.factory(
+            controller = CameraXController(
+                context = applicationContext,
+                photoSaver = container.photoSaver,
+                outputStore = container.mediaOutputStore,
+            ),
+            preferences = container.cameraStore,
+            availableBytes = container.mediaOutputStore::availableBytes,
+        )
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -35,7 +37,6 @@ class MainActivity : ComponentActivity() {
         setContent {
             CameraApp(
                 viewModel = viewModel,
-                controller = controller,
                 previewLoader = previewLoader,
                 preferences = container.cameraStore,
             )

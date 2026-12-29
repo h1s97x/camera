@@ -34,7 +34,7 @@ import kotlinx.coroutines.flow.update
  * 构造参数可注入假引擎 / 内存偏好 / 可用存储空间 / 单调时钟，便于 JVM 单测同步驱动。
  */
 class CameraViewModel(
-    private val controller: CameraController,
+    val controller: CameraController,
     private val preferences: CameraPreferences,
     private val availableBytes: () -> Long = { Long.MAX_VALUE },
     private val elapsedClock: () -> Long = { System.nanoTime() / 1_000_000L },

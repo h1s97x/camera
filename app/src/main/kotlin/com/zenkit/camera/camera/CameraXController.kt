@@ -93,7 +93,7 @@ class CameraXController(
     private var pendingZoom: Float? = null
 
     /** 绑定预览；需在主线程调用。重复调用会重新绑定当前 [PreviewView]。 */
-    fun attach(owner: LifecycleOwner, view: PreviewView) {
+    override fun attach(owner: LifecycleOwner, view: PreviewView) {
         lifecycleOwner = owner
         previewView = view
         view.implementationMode = PreviewView.ImplementationMode.COMPATIBLE
@@ -117,7 +117,7 @@ class CameraXController(
     }
 
     /** 解绑预览并停止正在进行的录像；不负责清空 [listener]，由 ViewModel 的 onCleared 调用 [release]。 */
-    fun detach() {
+    override fun detach() {
         val active = recording
         recording = null
         if (active != null) runCatching { active.stop() }
@@ -136,7 +136,7 @@ class CameraXController(
     }
 
     /** 打开相机失败后由界面「重试」按钮触发：重新初始化或重新绑定。 */
-    fun retry() {
+    override fun retry() {
         val owner = lifecycleOwner ?: return
         val view = previewView ?: return
         val provider = cameraProvider

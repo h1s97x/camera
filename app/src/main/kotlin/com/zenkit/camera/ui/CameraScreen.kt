@@ -83,7 +83,7 @@ import androidx.camera.view.PreviewView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.zenkit.camera.camera.CameraXController
+import com.zenkit.camera.camera.CameraController
 import com.zenkit.camera.data.MediaPreviewLoader
 import com.zenkit.camera.domain.CameraLens
 import com.zenkit.camera.domain.CaptureMode
@@ -119,7 +119,7 @@ import kotlin.math.roundToInt
 @Composable
 fun CameraScreen(
     state: CameraUiState,
-    controller: CameraXController,
+    controller: CameraController,
     viewModel: CameraViewModel,
     previewLoader: MediaPreviewLoader,
     audioGranted: Boolean,
@@ -140,7 +140,7 @@ fun CameraScreen(
 @Composable
 private fun CameraScreenContent(
     state: CameraUiState,
-    controller: CameraXController,
+    controller: CameraController,
     viewModel: CameraViewModel,
     previewLoader: MediaPreviewLoader,
     audioGranted: Boolean,
