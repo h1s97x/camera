@@ -927,15 +927,41 @@ class CameraViewModelTest {
 
     @Test
     fun countdownSettingPersistsAndForwardsOnlyValidValues() {
-        viewModel.setCountdownSeconds(10)
-        assertEquals(10, viewModel.state.value.settings.countdownSeconds)
-        assertEquals(10, preferences.settings.countdownSeconds)
-        assertEquals(10, controller.receivedSettings?.countdownSeconds)
+        viewModel.setCountdownSeconds(5)
+        assertEquals(5, viewModel.state.value.settings.countdownSeconds)
+        assertEquals(5, preferences.settings.countdownSeconds)
+        assertEquals(5, controller.receivedSettings?.countdownSeconds)
         assertEquals(1, preferences.settingsSaves)
 
-        viewModel.setCountdownSeconds(5)
-        assertEquals(10, viewModel.state.value.settings.countdownSeconds)
-        assertEquals(1, preferences.settingsSaves)
+        viewModel.setCountdownSeconds(3)
+        assertEquals(3, viewModel.state.value.settings.countdownSeconds)
+        assertEquals(2, preferences.settingsSaves)
+
+        viewModel.setCountdownSeconds(7)
+        assertEquals(3, viewModel.state.value.settings.countdownSeconds)
+        assertEquals(2, preferences.settingsSaves)
+    }
+
+    @Test
+    fun fiveSecondCountdownConsumesFiveSecondsBeforeCapture() {
+        val prefs = FakePreferences(settings = CameraSettings(countdownSeconds = 5))
+        val vm = CameraViewModel(controller, prefs) { now }
+        bindFullCamera(controller)
+        controller.calls.clear()
+
+        vm.onShutterClick(audioEnabled = true)
+        assertEquals(5, vm.state.value.countdownSecondsLeft)
+        assertTrue(controller.calls.isEmpty())
+
+        now += 4_999L
+        vm.tick()
+        assertEquals(1, vm.state.value.countdownSecondsLeft)
+        assertTrue(controller.calls.isEmpty())
+
+        now += 1L
+        vm.tick()
+        assertFalse(vm.state.value.isCountingDown)
+        assertEquals(listOf("takePhoto"), controller.calls)
     }
 
     @Test

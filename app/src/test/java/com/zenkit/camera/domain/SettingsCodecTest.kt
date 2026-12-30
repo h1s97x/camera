@@ -125,6 +125,7 @@ class SettingsCodecTest {
     fun countdownOnlyAcceptsKnownOptions() {
         assertEquals(0, SettingsCodec.decode("v1|cd=0").countdownSeconds)
         assertEquals(3, SettingsCodec.decode("v1|cd=3").countdownSeconds)
+        assertEquals(5, SettingsCodec.decode("v1|cd=5").countdownSeconds)
         assertEquals(10, SettingsCodec.decode("v1|cd=10").countdownSeconds)
         assertEquals(0, SettingsCodec.decode("v1|cd=-1").countdownSeconds)
         assertEquals(0, SettingsCodec.decode("v1|cd=999").countdownSeconds)

@@ -1,7 +1,7 @@
 package com.zenkit.camera.domain
 
 /** 倒计时拍照可选秒数：0 表示关闭。 */
-val COUNTDOWN_OPTIONS = listOf(0, 3, 10)
+val COUNTDOWN_OPTIONS = listOf(0, 3, 5, 10)
 
 /** 相机偏好：画幅比例、照片分辨率、画质、视频码率、水印、网格线与倒计时拍照。 */
 data class CameraSettings(
