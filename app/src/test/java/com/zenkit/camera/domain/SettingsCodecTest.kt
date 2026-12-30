@@ -10,6 +10,7 @@ class SettingsCodecTest {
     fun roundTripAllFields() {
         val settings = CameraSettings(
             photoAspectRatio = PhotoAspectRatio.RATIO_1_1,
+            photoResolution = PhotoResolution.STANDARD,
             photoQuality = PhotoQuality.STANDARD,
             videoQuality = VideoQuality.UHD_4K,
             watermarkEnabled = true,
@@ -26,6 +27,7 @@ class SettingsCodecTest {
         val decoded = SettingsCodec.decode("v1|pq=STANDARD|vq=HD_720P|wm=1|grid=1")
         assertEquals("相机", decoded.watermarkTitle)
         assertEquals(PhotoAspectRatio.RATIO_4_3, decoded.photoAspectRatio)
+        assertEquals(PhotoResolution.ORIGINAL, decoded.photoResolution)
         assertEquals(PhotoQuality.STANDARD, decoded.photoQuality)
         assertEquals(VideoQuality.HD_720P, decoded.videoQuality)
         assertTrue(decoded.watermarkEnabled)
@@ -41,8 +43,9 @@ class SettingsCodecTest {
 
     @Test
     fun invalidFieldsFallBackIndividually() {
-        val decoded = SettingsCodec.decode("v1|ar=LANDSCAPE|pq=ULTRA|vq=HD_720P|wm=yes|grid=1|cd=7")
+        val decoded = SettingsCodec.decode("v1|ar=LANDSCAPE|pr=ULTRA|pq=ULTRA|vq=HD_720P|wm=yes|grid=1|cd=7")
         assertEquals(PhotoAspectRatio.RATIO_4_3, decoded.photoAspectRatio)
+        assertEquals(PhotoResolution.ORIGINAL, decoded.photoResolution)
         assertEquals(CameraSettings().photoQuality, decoded.photoQuality)
         assertEquals(VideoQuality.HD_720P, decoded.videoQuality)
         assertEquals(CameraSettings().watermarkEnabled, decoded.watermarkEnabled)
@@ -94,6 +97,15 @@ class SettingsCodecTest {
             val settings = CameraSettings(photoAspectRatio = ratio)
             assertEquals(ratio, SettingsCodec.decode(SettingsCodec.encode(settings)).photoAspectRatio)
             assertEquals(ratio, SettingsCodec.decode("v1|ar=${ratio.name}").photoAspectRatio)
+        }
+    }
+
+    @Test
+    fun photoResolutionRoundTripsAllValues() {
+        for (resolution in PhotoResolution.entries) {
+            val settings = CameraSettings(photoResolution = resolution)
+            assertEquals(resolution, SettingsCodec.decode(SettingsCodec.encode(settings)).photoResolution)
+            assertEquals(resolution, SettingsCodec.decode("v1|pr=${resolution.name}").photoResolution)
         }
     }
 

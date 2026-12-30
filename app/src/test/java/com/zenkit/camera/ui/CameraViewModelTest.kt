@@ -11,6 +11,7 @@ import com.zenkit.camera.domain.LastCapture
 import com.zenkit.camera.domain.MediaKind
 import com.zenkit.camera.domain.PhotoAspectRatio
 import com.zenkit.camera.domain.PhotoQuality
+import com.zenkit.camera.domain.PhotoResolution
 import com.zenkit.camera.domain.RecordingStatus
 import com.zenkit.camera.domain.ScreenFlashPolicy
 import com.zenkit.camera.domain.SecondaryAction
@@ -514,6 +515,7 @@ class CameraViewModelTest {
     fun settingsUpdatePersistsAndForwardsToController() {
         val initial = preferences.settings
         viewModel.setPhotoAspectRatio(PhotoAspectRatio.RATIO_1_1)
+        viewModel.setPhotoResolution(PhotoResolution.STANDARD)
         viewModel.setPhotoQuality(PhotoQuality.STANDARD)
         viewModel.setVideoQuality(VideoQuality.UHD_4K)
         viewModel.setWatermarkEnabled(true)
@@ -521,6 +523,7 @@ class CameraViewModelTest {
 
         val expected = CameraSettings(
             photoAspectRatio = PhotoAspectRatio.RATIO_1_1,
+            photoResolution = PhotoResolution.STANDARD,
             photoQuality = PhotoQuality.STANDARD,
             videoQuality = VideoQuality.UHD_4K,
             watermarkEnabled = true,
@@ -529,12 +532,25 @@ class CameraViewModelTest {
         assertEquals(expected, viewModel.state.value.settings)
         assertEquals(expected, preferences.settings)
         assertEquals(expected, controller.receivedSettings)
-        assertEquals(5, preferences.settingsSaves)
+        assertEquals(6, preferences.settingsSaves)
         assertTrue(initial != expected)
 
         // 相同取值不重复保存
         viewModel.setGridEnabled(true)
-        assertEquals(5, preferences.settingsSaves)
+        assertEquals(6, preferences.settingsSaves)
+    }
+
+    @Test
+    fun photoResolutionPersistsForwardsAndIgnoresNoop() {
+        val saves = preferences.settingsSaves
+        viewModel.setPhotoResolution(PhotoResolution.HIGH)
+        assertEquals(PhotoResolution.HIGH, viewModel.state.value.settings.photoResolution)
+        assertEquals(PhotoResolution.HIGH, preferences.settings.photoResolution)
+        assertEquals(PhotoResolution.HIGH, controller.receivedSettings?.photoResolution)
+        assertEquals(saves + 1, preferences.settingsSaves)
+
+        viewModel.setPhotoResolution(PhotoResolution.HIGH)
+        assertEquals(saves + 1, preferences.settingsSaves)
     }
 
     @Test

@@ -14,6 +14,7 @@ import com.zenkit.camera.domain.FlashMode
 import com.zenkit.camera.domain.LastCapture
 import com.zenkit.camera.domain.PhotoAspectRatio
 import com.zenkit.camera.domain.PhotoQuality
+import com.zenkit.camera.domain.PhotoResolution
 import com.zenkit.camera.domain.RecordingStatus
 import com.zenkit.camera.domain.RecordingStoragePolicy
 import com.zenkit.camera.domain.RecordingTimer
@@ -202,6 +203,10 @@ class CameraViewModel(
     fun cyclePhotoAspectRatio() {
         if (!_state.value.canCyclePhotoAspect) return
         setPhotoAspectRatio(_state.value.settings.photoAspectRatio.next())
+    }
+
+    fun setPhotoResolution(resolution: PhotoResolution) = updateSettings {
+        it.copy(photoResolution = resolution)
     }
 
     fun setPhotoQuality(quality: PhotoQuality) = updateSettings { it.copy(photoQuality = quality) }

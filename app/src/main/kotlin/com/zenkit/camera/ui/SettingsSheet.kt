@@ -43,6 +43,7 @@ import com.zenkit.camera.domain.COUNTDOWN_OPTIONS
 import com.zenkit.camera.domain.CameraSettings
 import com.zenkit.camera.domain.PhotoAspectRatio
 import com.zenkit.camera.domain.PhotoQuality
+import com.zenkit.camera.domain.PhotoResolution
 import com.zenkit.camera.domain.VideoQuality
 import com.zenkit.camera.domain.WatermarkFormatter
 import com.zenkit.camera.domain.WatermarkPosition
@@ -58,7 +59,7 @@ import com.zenkit.camera.ui.theme.CameraShapes
 import com.zenkit.camera.ui.theme.LocalCameraPalette
 
 /**
- * 基础设置面板：照片画幅比例、照片 / 视频画质、水印与网格线。
+ * 基础设置面板：照片画幅比例与分辨率、照片 / 视频画质、水印与网格线。
  * 卡片化分组 + 头部 / 各区块错峰入场；面板跟随系统深浅色（由根部 CameraTheme 提供调色板）。
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -66,6 +67,7 @@ import com.zenkit.camera.ui.theme.LocalCameraPalette
 fun SettingsSheet(
     settings: CameraSettings,
     onPhotoAspectRatio: (PhotoAspectRatio) -> Unit,
+    onPhotoResolution: (PhotoResolution) -> Unit,
     onPhotoQuality: (PhotoQuality) -> Unit,
     onVideoQuality: (VideoQuality) -> Unit,
     onCountdown: (Int) -> Unit,
@@ -79,6 +81,7 @@ fun SettingsSheet(
     val haptics = rememberCameraHaptics()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val photoAspectRatios = PhotoAspectRatio.entries
+    val photoResolutions = PhotoResolution.entries
     val photoQualities = PhotoQuality.entries
     val videoQualities = VideoQuality.entries
     val doneInteraction = remember { MutableInteractionSource() }
@@ -195,6 +198,31 @@ fun SettingsSheet(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
+                    CameraSectionLabel("照片分辨率")
+                    CameraSettingCard {
+                        CameraSegmented(
+                            options = photoResolutions.map { it.label },
+                            selectedIndex = photoResolutions.indexOf(settings.photoResolution),
+                            onSelect = { onPhotoResolution(photoResolutions[it]) },
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = "当前${settings.photoResolution.detail}；标准 / 高清在保存前按长边降采样，与照片画质（压缩率）独立",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.muted,
+                            modifier = Modifier.padding(horizontal = 2.dp),
+                        )
+                    }
+                }
+            }
+
+            CameraReveal(
+                shown = revealed,
+                delayMs = 180,
+                slide = 16,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
                     CameraSectionLabel("照片画质")
                     CameraSettingCard {
                         CameraSegmented(
@@ -215,7 +243,7 @@ fun SettingsSheet(
 
             CameraReveal(
                 shown = revealed,
-                delayMs = 180,
+                delayMs = 240,
                 slide = 16,
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -240,7 +268,7 @@ fun SettingsSheet(
 
             CameraReveal(
                 shown = revealed,
-                delayMs = 240,
+                delayMs = 300,
                 slide = 16,
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -265,7 +293,7 @@ fun SettingsSheet(
 
             CameraReveal(
                 shown = revealed,
-                delayMs = 300,
+                delayMs = 360,
                 slide = 16,
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -324,7 +352,7 @@ fun SettingsSheet(
 
             CameraReveal(
                 shown = revealed,
-                delayMs = 360,
+                delayMs = 420,
                 slide = 12,
                 modifier = Modifier.fillMaxWidth(),
             ) {

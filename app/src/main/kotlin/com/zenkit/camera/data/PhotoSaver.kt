@@ -6,13 +6,14 @@ import android.graphics.Matrix
 import com.zenkit.camera.domain.LastCapture
 import com.zenkit.camera.domain.PhotoNaming
 import com.zenkit.camera.domain.PhotoQuality
+import com.zenkit.camera.domain.PhotoResolution
 import com.zenkit.camera.domain.WatermarkFormatter
 import com.zenkit.camera.domain.WatermarkPosition
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.time.ZoneId
 
-/** 拍照后处理：按旋转角度摆正、按需叠加水印、重新编码 JPEG 并写入系统相册。 */
+/** 拍照后处理：按旋转角度摆正、按分辨率档位降采样、按需叠加水印、重新编码 JPEG 并写入系统相册。 */
 class PhotoSaver(
     private val outputStore: MediaOutputStore,
 ) {
@@ -25,6 +26,7 @@ class PhotoSaver(
         zone: ZoneId = ZoneId.systemDefault(),
         watermarkTitle: String = WatermarkFormatter.TITLE,
         watermarkPosition: WatermarkPosition = WatermarkPosition.BOTTOM_LEFT,
+        resolution: PhotoResolution = PhotoResolution.ORIGINAL,
     ): LastCapture {
         val decoded = BitmapFactory.decodeByteArray(
             jpegBytes,
@@ -39,6 +41,12 @@ class PhotoSaver(
         var bitmap = rotateIfNeeded(decoded, rotationDegrees)
         val bytes: ByteArray
         try {
+            val scaled = scaleIfNeeded(bitmap, resolution)
+            if (scaled !== bitmap) {
+                val previous = bitmap
+                bitmap = scaled
+                previous.recycle()
+            }
             if (watermarkEnabled) {
                 val watermarked = WatermarkPainter.apply(
                     bitmap,
@@ -70,5 +78,11 @@ class PhotoSaver(
         val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
         if (rotated !== bitmap) bitmap.recycle()
         return rotated
+    }
+
+    private fun scaleIfNeeded(bitmap: Bitmap, resolution: PhotoResolution): Bitmap {
+        val (targetWidth, targetHeight) = resolution.targetSize(bitmap.width, bitmap.height)
+        if (targetWidth == bitmap.width && targetHeight == bitmap.height) return bitmap
+        return Bitmap.createScaledBitmap(bitmap, targetWidth, targetHeight, true)
     }
 }
