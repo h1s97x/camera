@@ -77,6 +77,7 @@ fun SettingsSheet(
     onVideoStabilization: (Boolean) -> Unit,
     onCountdown: (Int) -> Unit,
     onBurst: (Boolean) -> Unit,
+    onBurstCount: (Int) -> Unit,
     onWatermark: (Boolean) -> Unit,
     onWatermarkTitle: (String) -> Unit,
     onWatermarkPosition: (WatermarkPosition) -> Unit,
@@ -418,10 +419,28 @@ fun SettingsSheet(
                         CameraHairline()
                         CameraToggleRow(
                             title = "连拍模式",
-                            subtitle = "按下快门连续拍摄 ${BurstPolicy.SHOT_COUNT} 张；长按快门也可连拍（仅拍照模式）",
+                            subtitle = "按下快门连续拍摄 ${settings.burstCount} 张；长按快门也可连拍（仅拍照模式）",
                             checked = settings.burstEnabled,
                             onCheckedChange = onBurst,
                         )
+                        if (settings.burstEnabled) {
+                            CameraHairline()
+                            Text(
+                                text = "连拍张数",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.muted,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            )
+                            CameraSegmented(
+                                options = BurstPolicy.COUNT_OPTIONS.map { "$it 张" },
+                                selectedIndex = BurstPolicy.COUNT_OPTIONS.indexOf(settings.burstCount).coerceAtLeast(0),
+                                onSelect = { onBurstCount(BurstPolicy.COUNT_OPTIONS[it]) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp)
+                                    .padding(bottom = 10.dp),
+                            )
+                        }
                     }
                 }
             }

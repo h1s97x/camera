@@ -16,6 +16,7 @@ data class CameraSettings(
     val gridEnabled: Boolean = false,
     val countdownSeconds: Int = 0,
     val burstEnabled: Boolean = false,
+    val burstCount: Int = BurstPolicy.SHOT_COUNT,
     val levelEnabled: Boolean = false,
     val videoStabilizationEnabled: Boolean = true,
 )
@@ -38,6 +39,7 @@ object SettingsCodec {
         "grid=${if (settings.gridEnabled) 1 else 0}",
         "cd=${settings.countdownSeconds}",
         "burst=${if (settings.burstEnabled) 1 else 0}",
+        "bn=${settings.burstCount}",
         "lv=${if (settings.levelEnabled) 1 else 0}",
         "stab=${if (settings.videoStabilizationEnabled) 1 else 0}",
     ).joinToString("|")
@@ -80,6 +82,8 @@ object SettingsCodec {
                 "0" -> false
                 else -> defaults.burstEnabled
             },
+            burstCount = map["bn"]?.toIntOrNull()?.takeIf(BurstPolicy::isValidCount)
+                ?: defaults.burstCount,
             levelEnabled = when (map["lv"]) {
                 "1" -> true
                 "0" -> false

@@ -1,10 +1,16 @@
 package com.zenkit.camera.domain
 
-/** 连拍规则：固定张数与会话触发条件。 */
+/** 连拍规则：张数选项与会话触发条件。 */
 object BurstPolicy {
 
-    /** 一次连拍连续拍摄的照片张数。 */
+    /** 一次连拍连续拍摄的默认照片张数。 */
     const val SHOT_COUNT = 5
+
+    /** 设置面板可选的连拍张数。 */
+    val COUNT_OPTIONS = listOf(3, 5, 10)
+
+    /** 连拍张数是否在可选范围内。 */
+    fun isValidCount(count: Int): Boolean = count in COUNT_OPTIONS
 
     /** 仅拍照模式空闲、未倒计时 / 补光且相机就绪时可以发起连拍（长按快门或开启连拍开关）。 */
     fun canStartBurst(

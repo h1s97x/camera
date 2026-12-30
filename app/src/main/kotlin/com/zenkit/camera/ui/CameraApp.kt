@@ -215,6 +215,7 @@ private fun CameraContent(
                 onVideoStabilization = viewModel::setVideoStabilizationEnabled,
                 onCountdown = viewModel::setCountdownSeconds,
                 onBurst = viewModel::setBurstEnabled,
+                onBurstCount = viewModel::setBurstCount,
                 onWatermark = viewModel::setWatermarkEnabled,
                 onWatermarkTitle = viewModel::setWatermarkTitle,
                 onWatermarkPosition = viewModel::setWatermarkPosition,

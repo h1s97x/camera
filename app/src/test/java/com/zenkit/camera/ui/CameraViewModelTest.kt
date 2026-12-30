@@ -907,6 +907,40 @@ class CameraViewModelTest {
     }
 
     @Test
+    fun customBurstCountAppliesToTapAndLongPressAndRejectsInvalid() {
+        val threePrefs = FakePreferences(settings = CameraSettings(burstEnabled = true, burstCount = 3))
+        val threeVm = CameraViewModel(controller, threePrefs) { now }
+        bindFullCamera(controller)
+        controller.calls.clear()
+        threeVm.onShutterClick(audioEnabled = true)
+        assertEquals(3, threeVm.state.value.burstTotal)
+        assertEquals("连拍 1/3", threeVm.state.value.burstProgressText)
+        controller.listener!!.onPhotoBusyChanged(true)
+        controller.listener!!.onPhotoSaved(PHOTO_CAPTURE)
+        controller.listener!!.onPhotoSaved(PHOTO_CAPTURE)
+        controller.listener!!.onPhotoSaved(PHOTO_CAPTURE)
+        assertEquals("已连拍 3 张照片", threeVm.state.value.message)
+        assertEquals(3, controller.calls.count { it == "takePhoto" })
+
+        val longPressController = FakeController()
+        val longPressPrefs = FakePreferences(settings = CameraSettings(burstCount = 10))
+        val longPressVm = CameraViewModel(longPressController, longPressPrefs) { now }
+        bindFullCamera(longPressController)
+        longPressVm.onShutterLongPress()
+        assertEquals(10, longPressVm.state.value.burstTotal)
+        assertEquals("连拍 1/10", longPressVm.state.value.burstProgressText)
+
+        val saves = preferences.settingsSaves
+        viewModel.setBurstCount(6)
+        assertEquals(5, viewModel.state.value.settings.burstCount)
+        assertEquals(saves, preferences.settingsSaves)
+        viewModel.setBurstCount(10)
+        assertEquals(10, viewModel.state.value.settings.burstCount)
+        assertEquals(10, preferences.settings.burstCount)
+        assertEquals(saves + 1, preferences.settingsSaves)
+    }
+
+    @Test
     fun longPressStartsBurstAndIgnoresInvalidStates() {
         bindFullCamera(controller)
         controller.calls.clear()

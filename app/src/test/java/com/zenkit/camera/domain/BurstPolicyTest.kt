@@ -14,6 +14,18 @@ class BurstPolicyTest {
     }
 
     @Test
+    fun countOptionsCoverThreeFiveTenAndValidate() {
+        assertEquals(listOf(3, 5, 10), BurstPolicy.COUNT_OPTIONS)
+        assertTrue(BurstPolicy.isValidCount(3))
+        assertTrue(BurstPolicy.isValidCount(5))
+        assertTrue(BurstPolicy.isValidCount(10))
+        assertFalse(BurstPolicy.isValidCount(1))
+        assertFalse(BurstPolicy.isValidCount(6))
+        assertFalse(BurstPolicy.isValidCount(0))
+        assertFalse(BurstPolicy.isValidCount(-5))
+    }
+
+    @Test
     fun canStartBurstOnlyInReadyIdlePhotoMode() {
         assertTrue(
             BurstPolicy.canStartBurst(

@@ -19,6 +19,7 @@ class SettingsCodecTest {
             gridEnabled = true,
             countdownSeconds = 3,
             burstEnabled = true,
+            burstCount = 10,
             levelEnabled = true,
         )
         assertEquals(settings, SettingsCodec.decode(SettingsCodec.encode(settings)))
@@ -37,6 +38,7 @@ class SettingsCodecTest {
         assertTrue(decoded.watermarkEnabled)
         assertTrue(decoded.gridEnabled)
         assertTrue(!decoded.burstEnabled)
+        assertEquals(5, decoded.burstCount)
         assertTrue(!decoded.levelEnabled)
         assertTrue(decoded.videoStabilizationEnabled)
     }
@@ -51,7 +53,7 @@ class SettingsCodecTest {
     @Test
     fun invalidFieldsFallBackIndividually() {
         val decoded = SettingsCodec.decode(
-            "v1|ar=LANDSCAPE|pr=ULTRA|pq=ULTRA|vq=HD_720P|vb=TURBO|wm=yes|grid=1|cd=7|burst=yes|lv=yes|stab=yes",
+            "v1|ar=LANDSCAPE|pr=ULTRA|pq=ULTRA|vq=HD_720P|vb=TURBO|wm=yes|grid=1|cd=7|burst=yes|bn=7|lv=yes|stab=yes",
         )
         assertEquals(PhotoAspectRatio.RATIO_4_3, decoded.photoAspectRatio)
         assertEquals(PhotoResolution.ORIGINAL, decoded.photoResolution)
@@ -62,6 +64,7 @@ class SettingsCodecTest {
         assertTrue(decoded.gridEnabled)
         assertEquals(0, decoded.countdownSeconds)
         assertTrue(!decoded.burstEnabled)
+        assertEquals(5, decoded.burstCount)
         assertTrue(!decoded.levelEnabled)
         assertTrue(decoded.videoStabilizationEnabled)
     }
@@ -166,6 +169,19 @@ class SettingsCodecTest {
         assertTrue(!SettingsCodec.decode("v1|burst=TRUE").burstEnabled)
         assertTrue(!SettingsCodec.decode("v1").burstEnabled)
         val settings = CameraSettings(burstEnabled = true)
+        assertEquals(settings, SettingsCodec.decode(SettingsCodec.encode(settings)))
+    }
+
+    @Test
+    fun burstCountRoundTripsAllowedValuesAndRejectsOthers() {
+        assertEquals(3, SettingsCodec.decode("v1|bn=3").burstCount)
+        assertEquals(5, SettingsCodec.decode("v1|bn=5").burstCount)
+        assertEquals(10, SettingsCodec.decode("v1|bn=10").burstCount)
+        assertEquals(5, SettingsCodec.decode("v1|bn=6").burstCount)
+        assertEquals(5, SettingsCodec.decode("v1|bn=abc").burstCount)
+        assertEquals(5, SettingsCodec.decode("v1|bn=0").burstCount)
+        assertEquals(5, SettingsCodec.decode("v1").burstCount)
+        val settings = CameraSettings(burstEnabled = true, burstCount = 10)
         assertEquals(settings, SettingsCodec.decode(SettingsCodec.encode(settings)))
     }
 

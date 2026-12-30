@@ -107,7 +107,7 @@ class CameraViewModel(
                     cancelCountdown()
                 } else {
                     val settings = _state.value.settings
-                    pendingBurst = if (settings.burstEnabled) BurstPolicy.SHOT_COUNT else 0
+                    pendingBurst = if (settings.burstEnabled) settings.burstCount else 0
                     val seconds = settings.countdownSeconds
                     if (seconds > 0) {
                         startCountdown(seconds)
@@ -134,7 +134,7 @@ class CameraViewModel(
         }
     }
 
-    /** 长按快门：拍照模式空闲时立即连拍多张（不受倒计时与连拍开关影响）；其他状态忽略。 */
+    /** 长按快门：拍照模式空闲时按当前设置的连拍张数立即连拍（不受倒计时与连拍开关影响）；其他状态忽略。 */
     fun onShutterLongPress() {
         val current = _state.value
         if (!BurstPolicy.canStartBurst(
@@ -148,7 +148,7 @@ class CameraViewModel(
             return
         }
         if (countdownEndsAt != null || screenFlashUntil != null) return
-        startBurst(BurstPolicy.SHOT_COUNT)
+        startBurst(current.settings.burstCount)
     }
 
     /** 结束当前录像并保存（录制中或暂停中均可）；空闲时忽略，避免退出确认等入口误触发。 */
@@ -282,6 +282,12 @@ class CameraViewModel(
     }
 
     fun setBurstEnabled(enabled: Boolean) = updateSettings { it.copy(burstEnabled = enabled) }
+
+    /** 连拍张数：仅接受 3 / 5 / 10，其他值忽略。 */
+    fun setBurstCount(count: Int) {
+        if (!BurstPolicy.isValidCount(count)) return
+        updateSettings { it.copy(burstCount = count) }
+    }
 
     fun setLevelEnabled(enabled: Boolean) = updateSettings { it.copy(levelEnabled = enabled) }
 
