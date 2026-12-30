@@ -638,7 +638,12 @@ private fun VideoContent(capture: LastCapture) {
                 durationMs = durationMs.toLong(),
                 stepMs = frameStepMs,
             )
-            runCatching { view.seekTo(target.toInt(), MediaPlayer.SEEK_CLOSEST) }
+            val mp = mediaPlayer
+            if (mp != null) {
+                runCatching { mp.seekTo(target.toInt(), MediaPlayer.SEEK_CLOSEST) }
+            } else {
+                runCatching { view.seekTo(target.toInt()) }
+            }
             positionMs = target.toInt()
             scrubMs = null
             haptics.tick()
