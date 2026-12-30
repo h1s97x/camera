@@ -79,6 +79,7 @@ fun SettingsSheet(
     onWatermarkTitle: (String) -> Unit,
     onWatermarkPosition: (WatermarkPosition) -> Unit,
     onGrid: (Boolean) -> Unit,
+    onLevel: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val palette = LocalCameraPalette.current
@@ -380,6 +381,13 @@ fun SettingsSheet(
                             subtitle = "九宫格辅助构图，仅在取景时显示",
                             checked = settings.gridEnabled,
                             onCheckedChange = onGrid,
+                        )
+                        CameraHairline()
+                        CameraToggleRow(
+                            title = "水平仪",
+                            subtitle = "取景时显示水平参考线；设备无重力传感器或不可用时自动隐藏（仅取景显示）",
+                            checked = settings.levelEnabled,
+                            onCheckedChange = onLevel,
                         )
                         CameraHairline()
                         CameraToggleRow(

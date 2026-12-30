@@ -957,6 +957,24 @@ class CameraViewModelTest {
     }
 
     @Test
+    fun levelTogglePersistsAndForwardsWithNoopGuard() {
+        val saves = preferences.settingsSaves
+        viewModel.setLevelEnabled(true)
+        assertTrue(viewModel.state.value.settings.levelEnabled)
+        assertTrue(preferences.settings.levelEnabled)
+        assertEquals(true, controller.receivedSettings?.levelEnabled)
+        assertEquals(saves + 1, preferences.settingsSaves)
+
+        viewModel.setLevelEnabled(true)
+        assertEquals(saves + 1, preferences.settingsSaves)
+
+        viewModel.setLevelEnabled(false)
+        assertFalse(viewModel.state.value.settings.levelEnabled)
+        assertFalse(preferences.settings.levelEnabled)
+        assertEquals(false, controller.receivedSettings?.levelEnabled)
+    }
+
+    @Test
     fun burstWithCountdownStartsAfterCountdownCompletes() {
         val burstPrefs = FakePreferences(
             settings = CameraSettings(countdownSeconds = 3, burstEnabled = true),

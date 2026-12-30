@@ -3,7 +3,7 @@ package com.zenkit.camera.domain
 /** 倒计时拍照可选秒数：0 表示关闭。 */
 val COUNTDOWN_OPTIONS = listOf(0, 3, 5, 10)
 
-/** 相机偏好：画幅比例、照片分辨率、画质、视频码率、水印、网格线与倒计时 / 连拍拍照。 */
+/** 相机偏好：画幅比例、照片分辨率、画质、视频码率、水印、网格线、水平仪与倒计时 / 连拍拍照。 */
 data class CameraSettings(
     val photoAspectRatio: PhotoAspectRatio = PhotoAspectRatio.DEFAULT,
     val photoResolution: PhotoResolution = PhotoResolution.ORIGINAL,
@@ -16,6 +16,7 @@ data class CameraSettings(
     val gridEnabled: Boolean = false,
     val countdownSeconds: Int = 0,
     val burstEnabled: Boolean = false,
+    val levelEnabled: Boolean = false,
 )
 
 /** 把 [CameraSettings] 编解码为单行字符串，便于 SharedPreferences 存储与单测。 */
@@ -36,6 +37,7 @@ object SettingsCodec {
         "grid=${if (settings.gridEnabled) 1 else 0}",
         "cd=${settings.countdownSeconds}",
         "burst=${if (settings.burstEnabled) 1 else 0}",
+        "lv=${if (settings.levelEnabled) 1 else 0}",
     ).joinToString("|")
 
     /** 容错解析：缺失 / 非法字段逐项回退默认值，版本不匹配整体回退。 */
@@ -75,6 +77,11 @@ object SettingsCodec {
                 "1" -> true
                 "0" -> false
                 else -> defaults.burstEnabled
+            },
+            levelEnabled = when (map["lv"]) {
+                "1" -> true
+                "0" -> false
+                else -> defaults.levelEnabled
             },
         )
     }

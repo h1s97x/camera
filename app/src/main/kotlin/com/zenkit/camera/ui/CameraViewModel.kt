@@ -264,6 +264,8 @@ class CameraViewModel(
 
     fun setBurstEnabled(enabled: Boolean) = updateSettings { it.copy(burstEnabled = enabled) }
 
+    fun setLevelEnabled(enabled: Boolean) = updateSettings { it.copy(levelEnabled = enabled) }
+
     fun openPreview() {
         if (!_state.value.canOpenPreview) return
         cancelCountdown()

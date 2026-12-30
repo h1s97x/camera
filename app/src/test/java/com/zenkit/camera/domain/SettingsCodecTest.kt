@@ -19,6 +19,7 @@ class SettingsCodecTest {
             gridEnabled = true,
             countdownSeconds = 3,
             burstEnabled = true,
+            levelEnabled = true,
         )
         assertEquals(settings, SettingsCodec.decode(SettingsCodec.encode(settings)))
         assertEquals(CameraSettings(), SettingsCodec.decode(SettingsCodec.encode(CameraSettings())))
@@ -36,6 +37,7 @@ class SettingsCodecTest {
         assertTrue(decoded.watermarkEnabled)
         assertTrue(decoded.gridEnabled)
         assertTrue(!decoded.burstEnabled)
+        assertTrue(!decoded.levelEnabled)
     }
 
     @Test
@@ -47,7 +49,9 @@ class SettingsCodecTest {
 
     @Test
     fun invalidFieldsFallBackIndividually() {
-        val decoded = SettingsCodec.decode("v1|ar=LANDSCAPE|pr=ULTRA|pq=ULTRA|vq=HD_720P|vb=TURBO|wm=yes|grid=1|cd=7|burst=yes")
+        val decoded = SettingsCodec.decode(
+            "v1|ar=LANDSCAPE|pr=ULTRA|pq=ULTRA|vq=HD_720P|vb=TURBO|wm=yes|grid=1|cd=7|burst=yes|lv=yes",
+        )
         assertEquals(PhotoAspectRatio.RATIO_4_3, decoded.photoAspectRatio)
         assertEquals(PhotoResolution.ORIGINAL, decoded.photoResolution)
         assertEquals(CameraSettings().photoQuality, decoded.photoQuality)
@@ -57,6 +61,7 @@ class SettingsCodecTest {
         assertTrue(decoded.gridEnabled)
         assertEquals(0, decoded.countdownSeconds)
         assertTrue(!decoded.burstEnabled)
+        assertTrue(!decoded.levelEnabled)
     }
 
     @Test
@@ -160,6 +165,18 @@ class SettingsCodecTest {
         assertTrue(!SettingsCodec.decode("v1").burstEnabled)
         val settings = CameraSettings(burstEnabled = true)
         assertEquals(settings, SettingsCodec.decode(SettingsCodec.encode(settings)))
+    }
+
+    @Test
+    fun levelFlagRoundTripsAndRequiresExactTokens() {
+        assertTrue(SettingsCodec.decode("v1|lv=1").levelEnabled)
+        assertTrue(!SettingsCodec.decode("v1|lv=0").levelEnabled)
+        assertTrue(!SettingsCodec.decode("v1|lv=true").levelEnabled)
+        assertTrue(!SettingsCodec.decode("v1").levelEnabled)
+        assertEquals(
+            CameraSettings(levelEnabled = true),
+            SettingsCodec.decode(SettingsCodec.encode(CameraSettings(levelEnabled = true))),
+        )
     }
 
     @Test

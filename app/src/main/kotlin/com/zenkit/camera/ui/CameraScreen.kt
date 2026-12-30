@@ -1,5 +1,10 @@
 package com.zenkit.camera.ui
 
+import android.content.Context
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import androidx.activity.compose.BackHandler
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.AnimatedVisibility
@@ -70,6 +75,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -94,6 +100,7 @@ import com.zenkit.camera.domain.CameraLens
 import com.zenkit.camera.domain.CaptureMode
 import com.zenkit.camera.domain.FlashMode
 import com.zenkit.camera.domain.LastCapture
+import com.zenkit.camera.domain.LevelPolicy
 import com.zenkit.camera.domain.MediaKind
 import com.zenkit.camera.domain.RecordingStatus
 import com.zenkit.camera.domain.SecondaryAction
@@ -114,7 +121,9 @@ import com.zenkit.camera.ui.theme.darkCameraPalette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /**
  * 相机取景页：CameraX 预览 + 网格 / 对焦圈 / 变焦档位 / 模式与快门控制 + 设置面板。
@@ -296,6 +305,10 @@ private fun CameraScreenContent(
             ) {
                 GridOverlay(modifier = Modifier.fillMaxSize())
             }
+            LevelIndicator(
+                enabled = state.settings.levelEnabled,
+                modifier = Modifier.align(Alignment.Center),
+            )
             AnimatedVisibility(
                 visible = focusPoint != null,
                 enter = fadeIn(CameraMotion.fastTween()) +
@@ -658,6 +671,98 @@ private fun GridOverlay(modifier: Modifier = Modifier) {
             drawLine(line, Offset(x, 0f), Offset(x, h), strokeWidth = stroke)
             val y = h * i / 3f
             drawLine(line, Offset(0f, y), Offset(w, y), strokeWidth = stroke)
+        }
+    }
+}
+
+/**
+ * 水平仪：开启后订阅重力传感器（加速度计），在取景中央显示一条随设备倾斜旋转的水平参考线；
+ * 已水平时高亮主题色。设备没有传感器、注册失败或读数无效时静默不显示，不影响拍照与其他功能。
+ */
+@Composable
+private fun LevelIndicator(enabled: Boolean, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val palette = LocalCameraPalette.current
+    var tilt by remember { mutableStateOf<Float?>(null) }
+
+    DisposableEffect(enabled, context) {
+        if (!enabled) {
+            tilt = null
+            return@DisposableEffect onDispose { }
+        }
+        val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+        val sensor = sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        if (sensorManager == null || sensor == null) {
+            tilt = null
+            return@DisposableEffect onDispose { }
+        }
+        val listener = object : SensorEventListener {
+            override fun onSensorChanged(event: SensorEvent) {
+                val x = event.values.getOrNull(0) ?: return
+                val y = event.values.getOrNull(1) ?: return
+                val z = event.values.getOrNull(2) ?: 0f
+                tilt = LevelPolicy.tiltDegrees(x, y, z)
+            }
+
+            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+        }
+        val registered = runCatching {
+            sensorManager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_UI)
+        }.getOrDefault(false)
+        if (!registered) tilt = null
+        onDispose {
+            runCatching { sensorManager.unregisterListener(listener) }
+        }
+    }
+
+    val degrees = tilt
+    val show = enabled && degrees != null
+    val displayAngle = LevelPolicy.displayAngle(degrees ?: 0f)
+    val leveled = degrees != null && LevelPolicy.isLevel(degrees)
+    val animatedAngle by animateFloatAsState(
+        targetValue = displayAngle,
+        animationSpec = CameraMotion.fastTween(),
+        label = "levelAngle",
+    )
+    val lineColor by animateColorAsState(
+        targetValue = if (leveled) palette.accent else Color.White.copy(alpha = 0.88f),
+        animationSpec = CameraMotion.fastTween(),
+        label = "levelColor",
+    )
+    AnimatedVisibility(
+        visible = show,
+        enter = fadeIn(CameraMotion.fastTween()),
+        exit = fadeOut(CameraMotion.fastTween()),
+        modifier = modifier,
+    ) {
+        Canvas(
+            modifier = Modifier
+                .size(width = 184.dp, height = 64.dp)
+                .semantics {
+                    contentDescription = LevelPolicy.accessibilityLabel(degrees ?: 0f)
+                },
+        ) {
+            val center = Offset(size.width / 2f, size.height / 2f)
+            val half = 74.dp.toPx()
+            val stroke = 2.5.dp.toPx()
+            // 固定底线：始终水平，便于对照倾斜方向与幅度
+            drawLine(
+                color = Color.White.copy(alpha = 0.32f),
+                start = Offset(center.x - half * 0.72f, center.y),
+                end = Offset(center.x + half * 0.72f, center.y),
+                strokeWidth = 1.dp.toPx(),
+            )
+            val radians = Math.toRadians(animatedAngle.toDouble())
+            val dx = cos(radians).toFloat() * half
+            val dy = sin(radians).toFloat() * half
+            drawLine(
+                color = lineColor,
+                start = Offset(center.x - dx, center.y - dy),
+                end = Offset(center.x + dx, center.y + dy),
+                strokeWidth = stroke,
+                cap = StrokeCap.Round,
+            )
+            drawCircle(color = lineColor, radius = 3.dp.toPx(), center = center)
         }
     }
 }

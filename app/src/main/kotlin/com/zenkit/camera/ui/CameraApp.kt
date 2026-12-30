@@ -189,6 +189,7 @@ private fun CameraContent(
                 onWatermarkTitle = viewModel::setWatermarkTitle,
                 onWatermarkPosition = viewModel::setWatermarkPosition,
                 onGrid = viewModel::setGridEnabled,
+                onLevel = viewModel::setLevelEnabled,
                 onDismiss = viewModel::closeSettings,
             )
         }
