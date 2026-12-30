@@ -98,6 +98,7 @@ class CameraXController(
     private var exposureMaxIndex = 0
     private var exposureStepEv = ExposurePolicy.DEFAULT_STEP_EV
     private var requestedExposureIndex = 0
+    private var videoStabilizationSupported = false
     private var photoInFlight = false
     private var pendingRebind = false
 
@@ -168,7 +169,12 @@ class CameraXController(
         val previous = this.settings
         val rebindNeeded = settings.videoQuality != previous.videoQuality ||
             (captureMode == CaptureMode.PHOTO && settings.photoAspectRatio != previous.photoAspectRatio) ||
-            (captureMode == CaptureMode.VIDEO && settings.videoBitrate != previous.videoBitrate)
+            (captureMode == CaptureMode.VIDEO && settings.videoBitrate != previous.videoBitrate) ||
+            (
+                captureMode == CaptureMode.VIDEO &&
+                    settings.videoStabilizationEnabled != previous.videoStabilizationEnabled &&
+                    videoStabilizationSupported
+                )
         this.settings = settings
         if (!rebindNeeded) return
         val provider = cameraProvider ?: return
@@ -418,7 +424,16 @@ class CameraXController(
                 runCatching { recorderBuilder.setTargetVideoEncodingBitRate(bitRate) }
             }
             val recorder = recorderBuilder.build()
-            val videoUseCase = VideoCapture.withOutput(recorder)
+            // 先按镜头查询防抖能力再构建录像用例；查询失败或设备不支持时静默降级为不启用防抖
+            val cameraInfo = runCatching { provider.getCameraInfo(selector) }.getOrNull()
+            videoStabilizationSupported = cameraInfo?.let { info ->
+                runCatching { Recorder.getVideoCapabilities(info).isStabilizationSupported }.getOrDefault(false)
+            } ?: false
+            val videoBuilder = VideoCapture.Builder(recorder)
+            if (videoStabilizationSupported && settings.videoStabilizationEnabled) {
+                runCatching { videoBuilder.setVideoStabilizationEnabled(true) }
+            }
+            val videoUseCase = videoBuilder.build()
             val bound = bindWithViewPort(provider, owner, selector, view, previewUseCase, capture, videoUseCase)
 
             camera = bound
@@ -470,6 +485,7 @@ class CameraXController(
                     exposureMinIndex = exposureMinIndex,
                     exposureMaxIndex = exposureMaxIndex,
                     exposureStepEv = exposureStepEv,
+                    hasVideoStabilization = videoStabilizationSupported,
                 ),
             )
         } catch (error: Exception) {
@@ -537,6 +553,7 @@ class CameraXController(
         exposureMinIndex = 0
         exposureMaxIndex = 0
         exposureStepEv = ExposurePolicy.DEFAULT_STEP_EV
+        videoStabilizationSupported = false
     }
 
     /** 读取每档曝光补偿对应的 EV 步长（如 1/3 EV）；读取失败时退回常见默认值。 */

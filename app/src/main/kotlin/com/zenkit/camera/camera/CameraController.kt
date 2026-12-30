@@ -19,6 +19,7 @@ data class CameraCapabilities(
     val exposureMinIndex: Int = 0,
     val exposureMaxIndex: Int = 0,
     val exposureStepEv: Float = 0f,
+    val hasVideoStabilization: Boolean = false,
 )
 
 /** 相机引擎抽象：把 CameraX 的异步回调整理成与界面无关的回调接口，便于 ViewModel 单测。 */

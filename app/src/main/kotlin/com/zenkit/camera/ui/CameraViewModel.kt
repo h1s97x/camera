@@ -285,6 +285,12 @@ class CameraViewModel(
 
     fun setLevelEnabled(enabled: Boolean) = updateSettings { it.copy(levelEnabled = enabled) }
 
+    /** 录像防抖开关；当前镜头不支持时忽略（界面开关置灰并提示已降级）。 */
+    fun setVideoStabilizationEnabled(enabled: Boolean) {
+        if (!_state.value.hasVideoStabilization) return
+        updateSettings { it.copy(videoStabilizationEnabled = enabled) }
+    }
+
     fun openPreview() {
         if (!_state.value.canOpenPreview) return
         cancelCountdown()
@@ -349,6 +355,7 @@ class CameraViewModel(
                 exposureMinIndex = capabilities.exposureMinIndex,
                 exposureMaxIndex = capabilities.exposureMaxIndex,
                 exposureStepEv = ExposurePolicy.stepEv(capabilities.exposureStepEv),
+                hasVideoStabilization = capabilities.hasVideoStabilization,
                 cameraReady = true,
                 cameraError = null,
             )

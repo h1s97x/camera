@@ -251,4 +251,19 @@ class CameraUiStateTest {
         val bright = ready.copy(exposureIndex = 6)
         assertEquals(1f, bright.exposureFraction)
     }
+
+    @Test
+    fun videoStabilizationActiveOnlyInVideoModeWhenSupportedAndEnabled() {
+        val photo = CameraUiState(hasVideoStabilization = true, cameraReady = true)
+        assertFalse(photo.isVideoStabilizationActive)
+
+        val video = photo.copy(mode = CaptureMode.VIDEO)
+        assertTrue(video.isVideoStabilizationActive)
+
+        assertFalse(video.copy(hasVideoStabilization = false).isVideoStabilizationActive)
+        assertFalse(
+            video.copy(settings = CameraSettings(videoStabilizationEnabled = false))
+                .isVideoStabilizationActive,
+        )
+    }
 }

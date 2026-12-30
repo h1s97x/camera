@@ -61,18 +61,20 @@ import com.zenkit.camera.ui.theme.CameraShapes
 import com.zenkit.camera.ui.theme.LocalCameraPalette
 
 /**
- * 基础设置面板：照片画幅比例与分辨率、照片画质、视频分辨率与码率、水印与网格线。
+ * 设置面板：照片画幅比例 / 分辨率 / 画质、视频分辨率 / 码率 / 防抖、倒计时与辅助功能（水印、网格线、水平仪、连拍）。
  * 卡片化分组 + 头部 / 各区块错峰入场；面板跟随系统深浅色（由根部 CameraTheme 提供调色板）。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsSheet(
     settings: CameraSettings,
+    videoStabilizationSupported: Boolean,
     onPhotoAspectRatio: (PhotoAspectRatio) -> Unit,
     onPhotoResolution: (PhotoResolution) -> Unit,
     onPhotoQuality: (PhotoQuality) -> Unit,
     onVideoQuality: (VideoQuality) -> Unit,
     onVideoBitrate: (VideoBitrate) -> Unit,
+    onVideoStabilization: (Boolean) -> Unit,
     onCountdown: (Int) -> Unit,
     onBurst: (Boolean) -> Unit,
     onWatermark: (Boolean) -> Unit,
@@ -297,6 +299,30 @@ fun SettingsSheet(
                             style = MaterialTheme.typography.bodySmall,
                             color = palette.muted,
                             modifier = Modifier.padding(horizontal = 2.dp),
+                        )
+                    }
+                }
+            }
+
+            CameraReveal(
+                shown = revealed,
+                delayMs = 330,
+                slide = 16,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    CameraSectionLabel("视频防抖")
+                    CameraSettingCard(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp)) {
+                        CameraToggleRow(
+                            title = "录像防抖",
+                            subtitle = if (videoStabilizationSupported) {
+                                "开启后减少手持录像抖动；部分画质或高帧率下由设备自动调整"
+                            } else {
+                                "当前设备不支持录像防抖，已自动降级，不影响录像拍摄"
+                            },
+                            checked = videoStabilizationSupported && settings.videoStabilizationEnabled,
+                            onCheckedChange = onVideoStabilization,
+                            enabled = videoStabilizationSupported,
                         )
                     }
                 }

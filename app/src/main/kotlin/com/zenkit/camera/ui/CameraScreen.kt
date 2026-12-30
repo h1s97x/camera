@@ -1023,6 +1023,19 @@ private fun RecordingPill(state: CameraUiState, modifier: Modifier = Modifier) {
                 color = Color.White.copy(alpha = 0.75f),
             )
         }
+        if (state.isVideoStabilizationActive) {
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = "防抖",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Medium,
+                color = Color.White.copy(alpha = 0.85f),
+                modifier = Modifier
+                    .clip(CameraShapes.Pill)
+                    .background(Color.White.copy(alpha = 0.14f))
+                    .padding(horizontal = 6.dp, vertical = 1.dp),
+            )
+        }
     }
 }
 

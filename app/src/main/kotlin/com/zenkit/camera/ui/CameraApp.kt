@@ -206,11 +206,13 @@ private fun CameraContent(
         if (state.settingsVisible) {
             SettingsSheet(
                 settings = state.settings,
+                videoStabilizationSupported = state.hasVideoStabilization,
                 onPhotoAspectRatio = viewModel::setPhotoAspectRatio,
                 onPhotoResolution = viewModel::setPhotoResolution,
                 onPhotoQuality = viewModel::setPhotoQuality,
                 onVideoQuality = viewModel::setVideoQuality,
                 onVideoBitrate = viewModel::setVideoBitrate,
+                onVideoStabilization = viewModel::setVideoStabilizationEnabled,
                 onCountdown = viewModel::setCountdownSeconds,
                 onBurst = viewModel::setBurstEnabled,
                 onWatermark = viewModel::setWatermarkEnabled,

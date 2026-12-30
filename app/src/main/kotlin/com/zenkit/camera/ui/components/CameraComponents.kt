@@ -265,6 +265,7 @@ fun CameraToggleRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     val palette = LocalCameraPalette.current
     val haptics = rememberCameraHaptics()
@@ -272,12 +273,14 @@ fun CameraToggleRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .pressBounce(interaction, pressedScale = 0.98f)
+            .alpha(if (enabled) 1f else 0.5f)
+            .pressBounce(interaction, pressedScale = 0.98f, enabled = enabled)
             .toggleable(
                 value = checked,
                 interactionSource = interaction,
                 indication = ripple(color = palette.accent.copy(alpha = 0.16f)),
                 role = Role.Switch,
+                enabled = enabled,
                 onValueChange = {
                     haptics.select()
                     onCheckedChange(it)

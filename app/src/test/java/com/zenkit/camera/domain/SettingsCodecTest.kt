@@ -38,6 +38,7 @@ class SettingsCodecTest {
         assertTrue(decoded.gridEnabled)
         assertTrue(!decoded.burstEnabled)
         assertTrue(!decoded.levelEnabled)
+        assertTrue(decoded.videoStabilizationEnabled)
     }
 
     @Test
@@ -50,7 +51,7 @@ class SettingsCodecTest {
     @Test
     fun invalidFieldsFallBackIndividually() {
         val decoded = SettingsCodec.decode(
-            "v1|ar=LANDSCAPE|pr=ULTRA|pq=ULTRA|vq=HD_720P|vb=TURBO|wm=yes|grid=1|cd=7|burst=yes|lv=yes",
+            "v1|ar=LANDSCAPE|pr=ULTRA|pq=ULTRA|vq=HD_720P|vb=TURBO|wm=yes|grid=1|cd=7|burst=yes|lv=yes|stab=yes",
         )
         assertEquals(PhotoAspectRatio.RATIO_4_3, decoded.photoAspectRatio)
         assertEquals(PhotoResolution.ORIGINAL, decoded.photoResolution)
@@ -62,6 +63,7 @@ class SettingsCodecTest {
         assertEquals(0, decoded.countdownSeconds)
         assertTrue(!decoded.burstEnabled)
         assertTrue(!decoded.levelEnabled)
+        assertTrue(decoded.videoStabilizationEnabled)
     }
 
     @Test
@@ -177,6 +179,20 @@ class SettingsCodecTest {
             CameraSettings(levelEnabled = true),
             SettingsCodec.decode(SettingsCodec.encode(CameraSettings(levelEnabled = true))),
         )
+    }
+
+    @Test
+    fun videoStabilizationDefaultsOnAndRoundTripsBothStates() {
+        assertTrue(CameraSettings().videoStabilizationEnabled)
+        assertTrue(SettingsCodec.decode("v1").videoStabilizationEnabled)
+        assertTrue(SettingsCodec.decode("v1|stab=1").videoStabilizationEnabled)
+        assertTrue(!SettingsCodec.decode("v1|stab=0").videoStabilizationEnabled)
+        assertTrue(SettingsCodec.decode("v1|stab=TRUE").videoStabilizationEnabled)
+        assertTrue(SettingsCodec.decode("v1|stab=2").videoStabilizationEnabled)
+        for (enabled in listOf(true, false)) {
+            val settings = CameraSettings(videoStabilizationEnabled = enabled)
+            assertEquals(enabled, SettingsCodec.decode(SettingsCodec.encode(settings)).videoStabilizationEnabled)
+        }
     }
 
     @Test

@@ -156,6 +156,7 @@ private fun bindFullCamera(
     exposureMinIndex: Int = 0,
     exposureMaxIndex: Int = 0,
     exposureStepEv: Float = 0f,
+    hasVideoStabilization: Boolean = false,
 ) {
     controller.listener?.onCameraBound(
         CameraCapabilities(
@@ -168,6 +169,7 @@ private fun bindFullCamera(
             exposureMinIndex = exposureMinIndex,
             exposureMaxIndex = exposureMaxIndex,
             exposureStepEv = exposureStepEv,
+            hasVideoStabilization = hasVideoStabilization,
         ),
     )
 }
@@ -1458,5 +1460,65 @@ class CameraViewModelTest {
         vm.switchLens()
         assertEquals(CameraLens.BACK, vm.state.value.lens)
         assertTrue(controller.exposureCalls.isEmpty())
+    }
+
+    @Test
+    fun videoStabilizationTogglePersistsAndForwardsWhenSupported() {
+        val prefs = FakePreferences()
+        val vm = CameraViewModel(controller, prefs) { now }
+        bindFullCamera(controller, hasVideoStabilization = true)
+        assertTrue(vm.state.value.hasVideoStabilization)
+        assertTrue(vm.state.value.settings.videoStabilizationEnabled)
+        assertFalse(vm.state.value.isVideoStabilizationActive)
+        val saves = prefs.settingsSaves
+
+        vm.selectMode(CaptureMode.VIDEO)
+        assertTrue(vm.state.value.isVideoStabilizationActive)
+
+        vm.setVideoStabilizationEnabled(false)
+        assertFalse(vm.state.value.settings.videoStabilizationEnabled)
+        assertFalse(prefs.settings.videoStabilizationEnabled)
+        assertFalse(vm.state.value.isVideoStabilizationActive)
+        assertEquals(false, controller.receivedSettings?.videoStabilizationEnabled)
+        assertEquals(saves + 1, prefs.settingsSaves)
+
+        vm.setVideoStabilizationEnabled(false)
+        assertEquals(saves + 1, prefs.settingsSaves)
+
+        vm.setVideoStabilizationEnabled(true)
+        assertTrue(vm.state.value.settings.videoStabilizationEnabled)
+        assertTrue(vm.state.value.isVideoStabilizationActive)
+        assertEquals(true, controller.receivedSettings?.videoStabilizationEnabled)
+    }
+
+    @Test
+    fun videoStabilizationIgnoredAndInactiveWhenDeviceUnsupported() {
+        val prefs = FakePreferences()
+        val vm = CameraViewModel(controller, prefs) { now }
+        bindFullCamera(controller, hasVideoStabilization = false)
+        assertFalse(vm.state.value.hasVideoStabilization)
+        assertFalse(vm.state.value.isVideoStabilizationActive)
+        val saves = prefs.settingsSaves
+
+        vm.selectMode(CaptureMode.VIDEO)
+        assertFalse(vm.state.value.isVideoStabilizationActive)
+        // 设备不支持时开关置灰，直接调用也不改变偏好
+        vm.setVideoStabilizationEnabled(false)
+        assertTrue(vm.state.value.settings.videoStabilizationEnabled)
+        assertEquals(saves, prefs.settingsSaves)
+        assertTrue(controller.receivedSettings?.videoStabilizationEnabled == true)
+    }
+
+    @Test
+    fun cameraBoundUpdatesVideoStabilizationCapabilityAcrossLenses() {
+        val vm = CameraViewModel(controller, preferences) { now }
+        vm.selectMode(CaptureMode.VIDEO)
+        bindFullCamera(controller, hasVideoStabilization = true)
+        assertTrue(vm.state.value.hasVideoStabilization)
+        assertTrue(vm.state.value.isVideoStabilizationActive)
+
+        bindFullCamera(controller, lens = CameraLens.FRONT, hasFlashUnit = false, hasVideoStabilization = false)
+        assertFalse(vm.state.value.hasVideoStabilization)
+        assertFalse(vm.state.value.isVideoStabilizationActive)
     }
 }

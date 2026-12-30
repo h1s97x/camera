@@ -44,6 +44,8 @@ data class CameraUiState(
     val hasFlashUnit: Boolean = false,
     val hasFrontCamera: Boolean = false,
     val hasBackCamera: Boolean = false,
+    /** 当前镜头是否支持录像防抖（设备不支持时设置项降级为不可用）。 */
+    val hasVideoStabilization: Boolean = false,
     val cameraReady: Boolean = false,
     val cameraError: String? = null,
     val lastCapture: LastCapture? = null,
@@ -93,6 +95,10 @@ data class CameraUiState(
 
     val canChangeFlash: Boolean
         get() = cameraReady && hasFlashUnit
+
+    /** 录像防抖是否实际生效：当前为录像模式、镜头支持且开关开启。 */
+    val isVideoStabilizationActive: Boolean
+        get() = mode == CaptureMode.VIDEO && hasVideoStabilization && settings.videoStabilizationEnabled
 
     /** 取景容器宽高比：照片跟随所选画幅，视频固定竖屏 9:16。 */
     val previewAspectRatio: Float
