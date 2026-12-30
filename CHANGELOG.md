@@ -4,7 +4,11 @@ All notable changes to Camera will be documented in this file.
 
 The format is based on Keep a Changelog.
 
-## [Unreleased]
+## [0.0.4] - 2026-12-31
+
+### 变更
+
+- 版本号升至 `0.0.4`（`VERSION_NAME=0.0.4`，`VERSION_CODE=4`），包含以下自 `0.0.3` 以来的全部改动；未打 tag。
 
 ### Added
 
