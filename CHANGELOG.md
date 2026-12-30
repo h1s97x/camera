@@ -4,6 +4,18 @@ All notable changes to Camera will be documented in this file.
 
 The format is based on Keep a Changelog.
 
+## [Unreleased]
+
+### Added
+
+- 连拍张数可选：设置面板开启「连拍模式」后显示 3 / 5 / 10 张分段选择；点按快门与长按快门均按所选张数执行，进度与完成提示随总张数变化（如「连拍 1/3」「已连拍 10 张照片」）。`CameraSettings` 新增 `burstCount`（编码字段 `bn`，缺失或非法值回退默认 5 张），`BurstPolicy` 新增 `COUNT_OPTIONS` / `isValidCount`，补充配置编解码、策略与 ViewModel 单测。
+- 照片预览旋转与惯性滑动：预览右下角新增旋转按钮，每点一次顺时针旋转 90°（0→90→180→270→0），宽高互换时自动补偿 Fit 缩放避免超出屏幕，旋转后重置缩放并带触感与角度朗读；放大后单指拖动松手按速度指数惯性滑动，到达边缘自动停止，双指捏合结束不触发惯性。`PhotoZoomPolicy` 新增 `nextRotation` / `rotationDegrees` / `isQuarterTurn` / `clampOffset` 与单测，新增 `CameraIcons.Rotate`。
+
+### Changed
+
+- 拍照解码内存优化：`PhotoSaver` 先读取 JPEG 尺寸，再按分辨率档位用 2 的幂次 `inSampleSize` 采样解码（采样后长边不低于目标长边的 90%，随后再精确缩放到标准 1920 / 高清 4096），仅在开启水印时请求可写位图；原图档行为不变。新增 `PhotoDecodePolicy` 与单测，降低高像素照片在标准 / 高清档的内存峰值。
+- 单测补齐至 239 个（26 个测试文件，0 失败）：新增 `PhotoDecodePolicyTest`，扩充 `PhotoZoomPolicyTest`、`BurstPolicyTest`、`SettingsCodecTest`、`CameraViewModelTest`。
+
 ## [0.0.2] - 2026-12-30
 
 ### 变更
