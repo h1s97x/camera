@@ -8,6 +8,13 @@ The format is based on Keep a Changelog.
 
 ### Added
 
+- 曝光补偿（EV）拖动：点击对焦 / 测光后可在取景画面上下拖动调整曝光（约 200dp 对应 1 EV，步长按设备能力读取并容错回退 1/3 EV），右侧显示竖向 EV 刻度条与当前文案（如 `EV +0.7`），点击 EV 标签归零；对焦圈保留约 1.6 秒，曝光拖动期间保持显示并在松手后重新计时；切换镜头时曝光归零；新增 `ExposurePolicy`（夹取、步长、拖动换算、文案与刻度位置）及 `ExposurePolicyTest`，`CameraViewModel` / `CameraUiState` / `CameraXController` 补齐曝光状态与 `setExposureCompensationIndex` 调用。
+- 双指变焦倍率提示：双指捏合缩放期间在变焦条上方显示当前倍率标签，松手后保留约 0.9 秒再隐藏；与快捷档位选中态联动。
+- 拍后回看删除与分享：全屏预览顶部新增分享 / 删除按钮；分享通过系统分享面板（`ACTION_SEND` + `EXTRA_STREAM` + `ClipData` 读权限）发送当前照片或视频，无法调起时提示；删除先弹确认对话框，确认后从系统相册删除（Android 10+ 走 `ContentResolver.delete`，Android 9 及以下兼容文件路径回退），删除中禁用操作并提示「正在从系统相册删除…」，成功后清除最近拍摄记录，失败保留记录并提示原因；新增 `CaptureActionPolicy`、`MediaOutputStore.deleteCapture`、`CameraPreferences.clearLastCapture` 与对应单测。
+- 录像防抖开关：设置面板新增「录像防抖」开关（`CameraSettings.videoStabilizationEnabled`，`SettingsCodec` 增加 `stab=` 字段，默认开启），通过 CameraX `VideoCapture.Builder.setVideoStabilizationEnabled` 在绑定时启用；绑定前查询 `Recorder.getVideoCapabilities` 判断设备是否支持，不支持或查询失败时自动降级为普通录像，设置项置灰并说明原因，ViewModel 忽略不支持设备上的切换但仍保留偏好，切换镜头后按新镜头能力刷新；录像中启用防抖时顶部录制胶囊显示「防抖」角标；新增编解码 / UiState / ViewModel 单测。
+- 相机权限引导与异常提示：`PermissionPolicy` 新增 `guide`（按未申请 / 已拒绝 / 永久拒绝给出对应标题与说明）和 `items`（按系统版本列出相机、麦克风、旧系统存储权限及「必需 / 可选」标记），权限引导页改为动态文案并展示权限项卡片；新增 `CameraErrorPolicy` 将 CameraX 打开失败原因归类为相机被占用、系统停用、无权限、未检测到摄像头等中文提示，控制器统一复用。
+- 模式切换滑动胶囊：拍摄 / 视频模式选择改为胶囊容器 + 滑动选中块（弹簧动画），选中块随模式平滑移动，补充触感与 `selected` 无障碍语义；统一控件按压回弹与触感反馈。
+- 单测补齐至 230 个：新增 `ExposurePolicyTest`、`CaptureActionPolicyTest`、`CameraErrorPolicyTest`，扩充 `SettingsCodecTest`、`CameraUiStateTest`、`CameraViewModelTest`、`PermissionPolicyTest`。
 - 倒计时拍照新增 5 秒档位：`COUNTDOWN_OPTIONS` 扩展为 0 / 3 / 5 / 10 秒，设置面板「倒计时拍照」分段新增「5 秒」，`SettingsCodec` 仅接受已知档位并容错回退；补充 5 秒倒计时精确在 5,000 ms 后触发拍照的 ViewModel 单测。
 - 连拍模式：新增 `BurstPolicy`（固定连拍 5 张、仅拍照模式空闲且相机就绪时可启动、进度文案「连拍 n/5」）；设置面板新增「连拍模式」开关（持久化字段 `burst=`），开启后按快门连续拍摄 5 张；长按快门按钮（`combinedClickable`，仅拍照模式生效）无需开启开关也可直接连拍 5 张；`CameraViewModel` 在保存回调中逐张驱动下一拍，取景下方显示「连拍 n/5」进度胶囊，快门文案新增「正在连拍」，全部完成后提示「已连拍 5 张照片」，中途失败提示「…，已保存 n 张」并清理进度；连拍可与倒计时 / 前置屏幕补光衔接（补光与倒计时结束后再开始连拍，取消倒计时同时清除待触发连拍）；`CameraXController` 在拍照处理中将延迟重绑推迟到整组连拍结束；新增 `BurstPolicyTest`（3 个单测）以及编解码 / UiState / ViewModel（5 个）单测。
 - 构图辅助水平仪：新增 `LevelPolicy`（加速度计三轴换算倾斜角、无效读数返回 null 静默降级、显示角度夹取 ±30°、±1.5° 判定已水平与无障碍文案）与取景页 `LevelIndicator`（开启后通过 `SensorManager` 订阅 `TYPE_ACCELEROMETER`，取景中央绘制固定底线与随设备倾斜旋转的水平参考线，已水平时高亮主题色，释放页面或关闭开关时注销监听；设备无重力传感器或注册失败时静默不显示）；`CameraSettings` 新增 `levelEnabled`（`SettingsCodec` 增加 `lv=` 字段，旧配置缺省关闭），设置面板「辅助功能」新增「水平仪」开关并持久化；原有九宫格网格线开关保持不变，两者均在设置中独立开关并持久化；新增 `LevelPolicyTest`（5 个单测）以及编解码 / ViewModel 单测；单测总数 183 → 200。
