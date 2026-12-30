@@ -72,6 +72,14 @@ object CameraIcons {
         }
     }
 
+    val ChevronLeft: ImageVector by lazy {
+        strokeIcon("ChevronLeft") {
+            moveTo(15f, 5f)
+            lineTo(8f, 12f)
+            lineTo(15f, 19f)
+        }
+    }
+
     val ChevronRight: ImageVector by lazy {
         strokeIcon("ChevronRight") {
             moveTo(9f, 5f)

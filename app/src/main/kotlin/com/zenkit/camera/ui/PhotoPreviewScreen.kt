@@ -65,6 +65,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -77,7 +78,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.zenkit.camera.data.MediaPreviewLoader
+import com.zenkit.camera.data.VideoFrameRateReader
 import com.zenkit.camera.domain.CaptureActionPolicy
+import com.zenkit.camera.domain.FrameStepPolicy
 import com.zenkit.camera.domain.LastCapture
 import com.zenkit.camera.domain.MediaKind
 import com.zenkit.camera.domain.PhotoZoom
@@ -120,7 +123,7 @@ private sealed interface ImageLoadState {
 }
 
 /**
- * 最近一次拍摄的全屏快速预览：照片自适应显示；视频循环播放，支持点按暂停 / 继续、进度拖动、静音与音量调节、1x / 1.5x / 2x 倍速切换。
+ * 最近一次拍摄的全屏快速预览：照片自适应显示；视频循环播放，支持点按暂停 / 继续、进度拖动、逐帧步进、静音与音量调节、1x / 1.5x / 2x 倍速切换。
  * 顶部支持分享与删除（删除前二次确认），固定深色背景。
  */
 @Composable
@@ -534,7 +537,9 @@ private fun PhotoContent(capture: LastCapture, previewLoader: MediaPreviewLoader
 
 @Composable
 private fun VideoContent(capture: LastCapture) {
+    val context = LocalContext.current
     val haptics = rememberCameraHaptics()
+    val frameRateReader = remember { VideoFrameRateReader(context) }
     var videoView by remember { mutableStateOf<VideoView?>(null) }
     var mediaPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
     var ready by remember { mutableStateOf(false) }
@@ -545,6 +550,11 @@ private fun VideoContent(capture: LastCapture) {
     var speed by remember(capture.uri) { mutableStateOf(PlaybackSpeed.DEFAULT) }
     var durationMs by remember { mutableStateOf(0) }
     var positionMs by remember { mutableStateOf(0) }
+    var frameStepMs by remember(capture.uri) { mutableStateOf(FrameStepPolicy.DEFAULT_STEP_MS) }
+
+    LaunchedEffect(capture.uri) {
+        frameStepMs = withContext(Dispatchers.IO) { frameRateReader.readStepMs(Uri.parse(capture.uri)) }
+    }
     // 拖动进度条期间显示拖动位置，松手后再 seek，避免进度轮询把滑块拉回去
     var scrubMs by remember { mutableStateOf<Float?>(null) }
 
@@ -606,6 +616,32 @@ private fun VideoContent(capture: LastCapture) {
         if (next != volumeState) {
             volumeState = next
             applyVolume(next)
+        }
+    }
+
+    // 逐帧步进：先暂停再按每帧时长精确 seek，步进过程中同步进度状态
+    val stepFrame: (Int) -> Unit = { delta ->
+        val view = videoView
+        if (view != null && ready && !failed) {
+            val basePosition = if (playing) {
+                runCatching { view.currentPosition }.getOrDefault(positionMs)
+            } else {
+                positionMs
+            }
+            if (playing) {
+                runCatching { view.pause() }
+                playing = false
+            }
+            val target = FrameStepPolicy.step(
+                positionMs = basePosition.toLong(),
+                deltaFrames = delta,
+                durationMs = durationMs.toLong(),
+                stepMs = frameStepMs,
+            )
+            runCatching { view.seekTo(target.toInt(), MediaPlayer.SEEK_CLOSEST) }
+            positionMs = target.toInt()
+            scrubMs = null
+            haptics.tick()
         }
     }
 
@@ -717,6 +753,7 @@ private fun VideoContent(capture: LastCapture) {
                     onTogglePlay = togglePlayback,
                     onToggleMute = toggleMute,
                     onVolumeChange = changeVolume,
+                    onStepFrame = stepFrame,
                     onToggleSpeed = toggleSpeed,
                     onScrub = { target ->
                         scrubMs = target.coerceIn(0f, durationMs.toFloat().coerceAtLeast(1f))
@@ -743,7 +780,7 @@ private fun VideoContent(capture: LastCapture) {
     }
 }
 
-/** 视频预览控制条：播放 / 暂停、进度滑块、已播 / 总时长、倍速、静音切换与音量滑块。 */
+/** 视频预览控制条：播放 / 暂停、进度滑块、逐帧步进、已播 / 总时长、倍速、静音切换与音量滑块。 */
 @Composable
 private fun VideoControlBar(
     playing: Boolean,
@@ -757,6 +794,7 @@ private fun VideoControlBar(
     onTogglePlay: () -> Unit,
     onToggleMute: () -> Unit,
     onVolumeChange: (Float) -> Unit,
+    onStepFrame: (Int) -> Unit,
     onToggleSpeed: () -> Unit,
     onScrub: (Float) -> Unit,
     onSeekFinished: () -> Unit,
@@ -790,7 +828,24 @@ private fun VideoControlBar(
                     inactiveTrackColor = Color.White.copy(alpha = 0.28f),
                 ),
             )
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(2.dp))
+            CameraCircleButton(
+                icon = CameraIcons.ChevronLeft,
+                contentDescription = "上一帧",
+                onClick = { onStepFrame(-1) },
+                size = 34.dp,
+                iconSize = 15.dp,
+                background = Color.White.copy(alpha = 0.10f),
+            )
+            CameraCircleButton(
+                icon = CameraIcons.ChevronRight,
+                contentDescription = "下一帧",
+                onClick = { onStepFrame(1) },
+                size = 34.dp,
+                iconSize = 15.dp,
+                background = Color.White.copy(alpha = 0.10f),
+            )
+            Spacer(Modifier.width(4.dp))
             Text(
                 text = "${RecordingTimer.formatDuration(shownPosition.toLong())} / ${RecordingTimer.formatDuration(durationMs.toLong())}",
                 style = MaterialTheme.typography.labelSmall,
