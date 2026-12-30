@@ -21,6 +21,7 @@ import com.zenkit.camera.domain.RecordingTimer
 import com.zenkit.camera.domain.ScreenFlashPolicy
 import com.zenkit.camera.domain.SecondaryAction
 import com.zenkit.camera.domain.ShutterAction
+import com.zenkit.camera.domain.VideoBitrate
 import com.zenkit.camera.domain.VideoQuality
 import com.zenkit.camera.domain.WatermarkFormatter
 import com.zenkit.camera.domain.WatermarkPosition
@@ -109,9 +110,11 @@ class CameraViewModel(
                 }
             }
             ShutterAction.START_VIDEO -> {
-                val quality = _state.value.settings.videoQuality
-                if (!RecordingStoragePolicy.canStartRecording(availableBytes(), quality)) {
-                    postMessage(RecordingStoragePolicy.shortageMessage(quality))
+                val settings = _state.value.settings
+                val quality = settings.videoQuality
+                val bitrate = settings.videoBitrate
+                if (!RecordingStoragePolicy.canStartRecording(availableBytes(), quality, bitrate)) {
+                    postMessage(RecordingStoragePolicy.shortageMessage(quality, bitrate))
                 } else {
                     if (!audioEnabled) postMessage("未授予麦克风权限，将录制无声视频")
                     controller.startRecording(audioEnabled)
@@ -181,6 +184,7 @@ class CameraViewModel(
         val remaining = RecordingStoragePolicy.remainingRecordableMs(
             availableBytes(),
             current.settings.videoQuality,
+            current.settings.videoBitrate,
         )
         if (elapsed != current.elapsedMs || remaining != current.remainingMs) {
             _state.update { it.copy(elapsedMs = elapsed, remainingMs = remaining) }
@@ -212,6 +216,8 @@ class CameraViewModel(
     fun setPhotoQuality(quality: PhotoQuality) = updateSettings { it.copy(photoQuality = quality) }
 
     fun setVideoQuality(quality: VideoQuality) = updateSettings { it.copy(videoQuality = quality) }
+
+    fun setVideoBitrate(bitrate: VideoBitrate) = updateSettings { it.copy(videoBitrate = bitrate) }
 
     fun setWatermarkEnabled(enabled: Boolean) = updateSettings { it.copy(watermarkEnabled = enabled) }
 
@@ -299,6 +305,7 @@ class CameraViewModel(
         val remaining = RecordingStoragePolicy.remainingRecordableMs(
             availableBytes(),
             _state.value.settings.videoQuality,
+            _state.value.settings.videoBitrate,
         )
         _state.update {
             it.copy(recording = RecordingStatus.RECORDING, elapsedMs = 0L, remainingMs = remaining)

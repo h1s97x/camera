@@ -159,7 +159,8 @@ class CameraXController(
     override fun updateSettings(settings: CameraSettings) {
         val previous = this.settings
         val rebindNeeded = settings.videoQuality != previous.videoQuality ||
-            (captureMode == CaptureMode.PHOTO && settings.photoAspectRatio != previous.photoAspectRatio)
+            (captureMode == CaptureMode.PHOTO && settings.photoAspectRatio != previous.photoAspectRatio) ||
+            (captureMode == CaptureMode.VIDEO && settings.videoBitrate != previous.videoBitrate)
         this.settings = settings
         if (!rebindNeeded) return
         val provider = cameraProvider ?: return
@@ -391,7 +392,12 @@ class CameraXController(
                 .build()
             val quality = settings.videoQuality.toCameraXQuality()
             val qualitySelector = QualitySelector.from(quality, FallbackStrategy.lowerQualityOrHigherThan(quality))
-            val recorder = Recorder.Builder().setQualitySelector(qualitySelector).build()
+            val recorderBuilder = Recorder.Builder().setQualitySelector(qualitySelector)
+            settings.videoBitrate.targetBitsPerSecond(settings.videoQuality)?.let { bitRate ->
+                // 个别设备 / 编码器可能拒绝指定码率，失败时退回自动码率，避免整个录像用例绑定失败
+                runCatching { recorderBuilder.setTargetVideoEncodingBitRate(bitRate) }
+            }
+            val recorder = recorderBuilder.build()
             val videoUseCase = VideoCapture.withOutput(recorder)
             val bound = bindWithViewPort(provider, owner, selector, view, previewUseCase, capture, videoUseCase)
 

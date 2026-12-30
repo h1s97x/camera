@@ -44,6 +44,7 @@ import com.zenkit.camera.domain.CameraSettings
 import com.zenkit.camera.domain.PhotoAspectRatio
 import com.zenkit.camera.domain.PhotoQuality
 import com.zenkit.camera.domain.PhotoResolution
+import com.zenkit.camera.domain.VideoBitrate
 import com.zenkit.camera.domain.VideoQuality
 import com.zenkit.camera.domain.WatermarkFormatter
 import com.zenkit.camera.domain.WatermarkPosition
@@ -59,7 +60,7 @@ import com.zenkit.camera.ui.theme.CameraShapes
 import com.zenkit.camera.ui.theme.LocalCameraPalette
 
 /**
- * 基础设置面板：照片画幅比例与分辨率、照片 / 视频画质、水印与网格线。
+ * 基础设置面板：照片画幅比例与分辨率、照片画质、视频分辨率与码率、水印与网格线。
  * 卡片化分组 + 头部 / 各区块错峰入场；面板跟随系统深浅色（由根部 CameraTheme 提供调色板）。
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -70,6 +71,7 @@ fun SettingsSheet(
     onPhotoResolution: (PhotoResolution) -> Unit,
     onPhotoQuality: (PhotoQuality) -> Unit,
     onVideoQuality: (VideoQuality) -> Unit,
+    onVideoBitrate: (VideoBitrate) -> Unit,
     onCountdown: (Int) -> Unit,
     onWatermark: (Boolean) -> Unit,
     onWatermarkTitle: (String) -> Unit,
@@ -84,6 +86,7 @@ fun SettingsSheet(
     val photoResolutions = PhotoResolution.entries
     val photoQualities = PhotoQuality.entries
     val videoQualities = VideoQuality.entries
+    val videoBitrates = VideoBitrate.entries
     val doneInteraction = remember { MutableInteractionSource() }
 
     // 面板内容入场：先显示容器，再把头部与各分组依次推入
@@ -248,7 +251,7 @@ fun SettingsSheet(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    CameraSectionLabel("视频画质")
+                    CameraSectionLabel("视频分辨率")
                     CameraSettingCard {
                         CameraSegmented(
                             options = videoQualities.map { it.label },
@@ -273,6 +276,36 @@ fun SettingsSheet(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
+                    CameraSectionLabel("视频码率")
+                    CameraSettingCard {
+                        CameraSegmented(
+                            options = videoBitrates.map { it.label },
+                            selectedIndex = videoBitrates.indexOf(settings.videoBitrate),
+                            onSelect = { onVideoBitrate(videoBitrates[it]) },
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        val targetMbps = settings.videoBitrate.targetMbps(settings.videoQuality)
+                        Text(
+                            text = if (targetMbps == null) {
+                                "自动码率由设备与 CameraX 决定；标准 / 高按分辨率设定目标码率，并提高开录前所需空间"
+                            } else {
+                                "当前 ${settings.videoQuality.label} 目标码率 $targetMbps Mbps；编码器可能按设备能力调整"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.muted,
+                            modifier = Modifier.padding(horizontal = 2.dp),
+                        )
+                    }
+                }
+            }
+
+            CameraReveal(
+                shown = revealed,
+                delayMs = 360,
+                slide = 16,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
                     CameraSectionLabel("倒计时拍照")
                     CameraSettingCard {
                         CameraSegmented(
@@ -293,7 +326,7 @@ fun SettingsSheet(
 
             CameraReveal(
                 shown = revealed,
-                delayMs = 360,
+                delayMs = 420,
                 slide = 16,
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -352,7 +385,7 @@ fun SettingsSheet(
 
             CameraReveal(
                 shown = revealed,
-                delayMs = 420,
+                delayMs = 480,
                 slide = 12,
                 modifier = Modifier.fillMaxWidth(),
             ) {

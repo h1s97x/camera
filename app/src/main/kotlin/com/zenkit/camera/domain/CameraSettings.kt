@@ -3,12 +3,13 @@ package com.zenkit.camera.domain
 /** 倒计时拍照可选秒数：0 表示关闭。 */
 val COUNTDOWN_OPTIONS = listOf(0, 3, 10)
 
-/** 相机偏好：画幅比例、照片分辨率、画质、水印、网格线与倒计时拍照。 */
+/** 相机偏好：画幅比例、照片分辨率、画质、视频码率、水印、网格线与倒计时拍照。 */
 data class CameraSettings(
     val photoAspectRatio: PhotoAspectRatio = PhotoAspectRatio.DEFAULT,
     val photoResolution: PhotoResolution = PhotoResolution.ORIGINAL,
     val photoQuality: PhotoQuality = PhotoQuality.HIGH,
     val videoQuality: VideoQuality = VideoQuality.FHD_1080P,
+    val videoBitrate: VideoBitrate = VideoBitrate.AUTO,
     val watermarkEnabled: Boolean = false,
     val watermarkTitle: String = WatermarkFormatter.TITLE,
     val watermarkPosition: WatermarkPosition = WatermarkPosition.BOTTOM_LEFT,
@@ -27,6 +28,7 @@ object SettingsCodec {
         "pr=${settings.photoResolution.name}",
         "pq=${settings.photoQuality.name}",
         "vq=${settings.videoQuality.name}",
+        "vb=${settings.videoBitrate.name}",
         "wm=${if (settings.watermarkEnabled) 1 else 0}",
         "wt=${escape(settings.watermarkTitle)}",
         "wp=${settings.watermarkPosition.name}",
@@ -49,6 +51,7 @@ object SettingsCodec {
             photoResolution = enumOrNull<PhotoResolution>(map["pr"]) ?: defaults.photoResolution,
             photoQuality = enumOrNull<PhotoQuality>(map["pq"]) ?: defaults.photoQuality,
             videoQuality = enumOrNull<VideoQuality>(map["vq"]) ?: defaults.videoQuality,
+            videoBitrate = enumOrNull<VideoBitrate>(map["vb"]) ?: defaults.videoBitrate,
             watermarkEnabled = when (map["wm"]) {
                 "1" -> true
                 "0" -> false

@@ -13,6 +13,7 @@ class SettingsCodecTest {
             photoResolution = PhotoResolution.STANDARD,
             photoQuality = PhotoQuality.STANDARD,
             videoQuality = VideoQuality.UHD_4K,
+            videoBitrate = VideoBitrate.HIGH,
             watermarkEnabled = true,
             watermarkTitle = "旅行 100%|自拍",
             gridEnabled = true,
@@ -30,6 +31,7 @@ class SettingsCodecTest {
         assertEquals(PhotoResolution.ORIGINAL, decoded.photoResolution)
         assertEquals(PhotoQuality.STANDARD, decoded.photoQuality)
         assertEquals(VideoQuality.HD_720P, decoded.videoQuality)
+        assertEquals(VideoBitrate.AUTO, decoded.videoBitrate)
         assertTrue(decoded.watermarkEnabled)
         assertTrue(decoded.gridEnabled)
     }
@@ -43,11 +45,12 @@ class SettingsCodecTest {
 
     @Test
     fun invalidFieldsFallBackIndividually() {
-        val decoded = SettingsCodec.decode("v1|ar=LANDSCAPE|pr=ULTRA|pq=ULTRA|vq=HD_720P|wm=yes|grid=1|cd=7")
+        val decoded = SettingsCodec.decode("v1|ar=LANDSCAPE|pr=ULTRA|pq=ULTRA|vq=HD_720P|vb=TURBO|wm=yes|grid=1|cd=7")
         assertEquals(PhotoAspectRatio.RATIO_4_3, decoded.photoAspectRatio)
         assertEquals(PhotoResolution.ORIGINAL, decoded.photoResolution)
         assertEquals(CameraSettings().photoQuality, decoded.photoQuality)
         assertEquals(VideoQuality.HD_720P, decoded.videoQuality)
+        assertEquals(VideoBitrate.AUTO, decoded.videoBitrate)
         assertEquals(CameraSettings().watermarkEnabled, decoded.watermarkEnabled)
         assertTrue(decoded.gridEnabled)
         assertEquals(0, decoded.countdownSeconds)
@@ -106,6 +109,15 @@ class SettingsCodecTest {
             val settings = CameraSettings(photoResolution = resolution)
             assertEquals(resolution, SettingsCodec.decode(SettingsCodec.encode(settings)).photoResolution)
             assertEquals(resolution, SettingsCodec.decode("v1|pr=${resolution.name}").photoResolution)
+        }
+    }
+
+    @Test
+    fun videoBitrateRoundTripsAllValues() {
+        for (bitrate in VideoBitrate.entries) {
+            val settings = CameraSettings(videoBitrate = bitrate)
+            assertEquals(bitrate, SettingsCodec.decode(SettingsCodec.encode(settings)).videoBitrate)
+            assertEquals(bitrate, SettingsCodec.decode("v1|vb=${bitrate.name}").videoBitrate)
         }
     }
 

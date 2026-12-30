@@ -16,6 +16,7 @@ import com.zenkit.camera.domain.RecordingStatus
 import com.zenkit.camera.domain.ScreenFlashPolicy
 import com.zenkit.camera.domain.SecondaryAction
 import com.zenkit.camera.domain.ShutterAction
+import com.zenkit.camera.domain.VideoBitrate
 import com.zenkit.camera.domain.VideoQuality
 import com.zenkit.camera.domain.WatermarkPosition
 import kotlin.test.Test
@@ -518,6 +519,7 @@ class CameraViewModelTest {
         viewModel.setPhotoResolution(PhotoResolution.STANDARD)
         viewModel.setPhotoQuality(PhotoQuality.STANDARD)
         viewModel.setVideoQuality(VideoQuality.UHD_4K)
+        viewModel.setVideoBitrate(VideoBitrate.HIGH)
         viewModel.setWatermarkEnabled(true)
         viewModel.setGridEnabled(true)
 
@@ -526,18 +528,19 @@ class CameraViewModelTest {
             photoResolution = PhotoResolution.STANDARD,
             photoQuality = PhotoQuality.STANDARD,
             videoQuality = VideoQuality.UHD_4K,
+            videoBitrate = VideoBitrate.HIGH,
             watermarkEnabled = true,
             gridEnabled = true,
         )
         assertEquals(expected, viewModel.state.value.settings)
         assertEquals(expected, preferences.settings)
         assertEquals(expected, controller.receivedSettings)
-        assertEquals(6, preferences.settingsSaves)
+        assertEquals(7, preferences.settingsSaves)
         assertTrue(initial != expected)
 
         // 相同取值不重复保存
         viewModel.setGridEnabled(true)
-        assertEquals(6, preferences.settingsSaves)
+        assertEquals(7, preferences.settingsSaves)
     }
 
     @Test
@@ -550,6 +553,47 @@ class CameraViewModelTest {
         assertEquals(saves + 1, preferences.settingsSaves)
 
         viewModel.setPhotoResolution(PhotoResolution.HIGH)
+        assertEquals(saves + 1, preferences.settingsSaves)
+    }
+
+    @Test
+    fun highVideoBitrateUsesHigherStorageThresholdAndShorterRemainingTime() {
+        val mb = 1024L * 1024L
+        val prefs = FakePreferences(settings = CameraSettings(videoBitrate = VideoBitrate.HIGH))
+        val vm = CameraViewModel(controller, prefs, availableBytes = { 210L * mb }) { now }
+        bindFullCamera(controller)
+        vm.selectMode(CaptureMode.VIDEO)
+        controller.calls.clear()
+
+        // 210 MB 足够自动码率 1080P，但低于高码率 250 MB 门槛
+        vm.onShutterClick(audioEnabled = true)
+        assertTrue(controller.calls.isEmpty())
+        assertEquals(
+            "存储空间不足，1080P 高码率 录像至少需要 250 MB 可用空间，请清理后再试",
+            vm.state.value.message,
+        )
+
+        val enoughPrefs = FakePreferences(settings = CameraSettings(videoBitrate = VideoBitrate.HIGH))
+        val enoughVm = CameraViewModel(controller, enoughPrefs, availableBytes = { 400L * mb }) { now }
+        bindFullCamera(controller)
+        enoughVm.selectMode(CaptureMode.VIDEO)
+        controller.calls.clear()
+        enoughVm.onShutterClick(audioEnabled = true)
+        controller.listener!!.onVideoStarted()
+        assertEquals(160_000L, enoughVm.state.value.remainingMs)
+        assertEquals("剩余 02:40", enoughVm.state.value.remainingText)
+    }
+
+    @Test
+    fun videoBitrateSettingPersistsForwardsAndIgnoresNoop() {
+        val saves = preferences.settingsSaves
+        viewModel.setVideoBitrate(VideoBitrate.STANDARD)
+        assertEquals(VideoBitrate.STANDARD, viewModel.state.value.settings.videoBitrate)
+        assertEquals(VideoBitrate.STANDARD, preferences.settings.videoBitrate)
+        assertEquals(VideoBitrate.STANDARD, controller.receivedSettings?.videoBitrate)
+        assertEquals(saves + 1, preferences.settingsSaves)
+
+        viewModel.setVideoBitrate(VideoBitrate.STANDARD)
         assertEquals(saves + 1, preferences.settingsSaves)
     }
 

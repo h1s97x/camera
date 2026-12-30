@@ -50,7 +50,7 @@ interface CameraController {
 
     fun setLens(lens: CameraLens)
 
-    /** 切换拍照 / 视频模式；引擎按模式重建取景画幅（照片 3:4、视频 9:16），空闲时立即重绑，忙碌时延后。 */
+    /** 切换拍照 / 视频模式；引擎按模式重建取景画幅（照片跟随所选画幅、视频 9:16），空闲时立即重绑，忙碌时延后。 */
     fun setCaptureMode(mode: CaptureMode)
 
     fun setFlash(mode: FlashMode)

@@ -66,4 +66,45 @@ class RecordingStoragePolicyTest {
         assertTrue("1080P" in RecordingStoragePolicy.shortageMessage(VideoQuality.FHD_1080P))
         assertTrue("200 MB" in RecordingStoragePolicy.shortageMessage(VideoQuality.FHD_1080P))
     }
+
+    @Test
+    fun highBitrateRaisesSpaceThresholdAndShortensRemainingTime() {
+        val mb = 1024L * 1024L
+        for (quality in VideoQuality.entries) {
+            val autoNeed = RecordingStoragePolicy.minFreeBytes(quality, VideoBitrate.AUTO)
+            val standardNeed = RecordingStoragePolicy.minFreeBytes(quality, VideoBitrate.STANDARD)
+            val highNeed = RecordingStoragePolicy.minFreeBytes(quality, VideoBitrate.HIGH)
+            assertEquals(autoNeed, standardNeed)
+            assertEquals(autoNeed * 5 / 4, highNeed)
+            assertTrue(highNeed > autoNeed)
+
+            val autoRate = RecordingStoragePolicy.estimatedBytesPerSecond(quality, VideoBitrate.AUTO)
+            val standardRate = RecordingStoragePolicy.estimatedBytesPerSecond(quality, VideoBitrate.STANDARD)
+            val highRate = RecordingStoragePolicy.estimatedBytesPerSecond(quality, VideoBitrate.HIGH)
+            assertEquals(autoRate, standardRate)
+            assertEquals(autoRate * 5 / 4, highRate)
+            assertTrue(highRate > autoRate)
+        }
+        assertEquals(125L * mb, RecordingStoragePolicy.minFreeBytes(VideoQuality.HD_720P, VideoBitrate.HIGH))
+        assertEquals(250L * mb, RecordingStoragePolicy.minFreeBytes(VideoQuality.FHD_1080P, VideoBitrate.HIGH))
+        assertEquals(500L * mb, RecordingStoragePolicy.minFreeBytes(VideoQuality.UHD_4K, VideoBitrate.HIGH))
+        assertEquals(160_000L, RecordingStoragePolicy.remainingRecordableMs(400 * mb, VideoQuality.FHD_1080P, VideoBitrate.HIGH))
+        assertEquals(80_000L, RecordingStoragePolicy.remainingRecordableMs(100 * mb, VideoQuality.HD_720P, VideoBitrate.HIGH))
+        assertEquals(53_000L, RecordingStoragePolicy.remainingRecordableMs(400 * mb, VideoQuality.UHD_4K, VideoBitrate.HIGH))
+    }
+
+    @Test
+    fun highBitrateBoundaryAndShortageMessageIncludeBitrateLabel() {
+        val needHigh = RecordingStoragePolicy.minFreeBytes(VideoQuality.FHD_1080P, VideoBitrate.HIGH)
+        assertTrue(RecordingStoragePolicy.canStartRecording(needHigh, VideoQuality.FHD_1080P, VideoBitrate.HIGH))
+        assertFalse(RecordingStoragePolicy.canStartRecording(needHigh - 1L, VideoQuality.FHD_1080P, VideoBitrate.HIGH))
+        // 200 MB 足够自动档但不够高码率
+        assertTrue(RecordingStoragePolicy.canStartRecording(200L * 1024 * 1024, VideoQuality.FHD_1080P))
+        assertFalse(RecordingStoragePolicy.canStartRecording(200L * 1024 * 1024, VideoQuality.FHD_1080P, VideoBitrate.HIGH))
+        val message = RecordingStoragePolicy.shortageMessage(VideoQuality.FHD_1080P, VideoBitrate.HIGH)
+        assertTrue("1080P" in message)
+        assertTrue("高码率" in message)
+        assertTrue("250 MB" in message)
+        assertTrue("标准码率" in RecordingStoragePolicy.shortageMessage(VideoQuality.FHD_1080P, VideoBitrate.STANDARD))
+    }
 }
