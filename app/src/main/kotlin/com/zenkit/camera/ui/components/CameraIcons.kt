@@ -284,6 +284,18 @@ object CameraIcons {
         }
     }
 
+    /** 旋转：顺时针弧形箭头。 */
+    val Rotate: ImageVector by lazy {
+        strokeIcon("Rotate") {
+            moveTo(19.5f, 12f)
+            curveTo(19.5f, 7.9f, 16.1f, 4.5f, 12f, 4.5f)
+            curveTo(8.8f, 4.5f, 6f, 6.5f, 4.8f, 9.4f)
+            moveTo(16.5f, 4.8f)
+            lineTo(19.5f, 5f)
+            lineTo(19.3f, 8f)
+        }
+    }
+
     /** 删除：垃圾桶。 */
     val Trash: ImageVector by lazy {
         strokeIcon("Trash") {

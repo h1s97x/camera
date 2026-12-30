@@ -16,6 +16,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -47,15 +49,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -86,12 +93,22 @@ import com.zenkit.camera.ui.theme.CameraShapes
 import com.zenkit.camera.ui.theme.LocalCameraPalette
 import com.zenkit.camera.ui.theme.darkCameraPalette
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.exp
+import kotlin.math.hypot
+
+/** 放大后单指拖动松手的惯性滑动参数：小于起始速度不滑动，低于停止速度或到达边缘结束。 */
+private const val FLING_MIN_VELOCITY = 140f
+private const val FLING_STOP_VELOCITY = 24f
+private const val FLING_DECAY_PER_SECOND = 5.5f
 
 private sealed interface ImageLoadState {
     data object Loading : ImageLoadState
@@ -327,9 +344,13 @@ private fun PhotoContent(capture: LastCapture, previewLoader: MediaPreviewLoader
             )
             is ImageLoadState.Loaded -> {
                 val haptics = rememberCameraHaptics()
+                val scope = rememberCoroutineScope()
                 var appeared by remember(state) { mutableStateOf(false) }
                 LaunchedEffect(state) { appeared = true }
                 var zoom by remember(state) { mutableStateOf(PhotoZoom()) }
+                var rotationTurns by remember(state) { mutableStateOf(0) }
+                var rotationTarget by remember(state) { mutableStateOf(0f) }
+                var flingJob by remember(state) { mutableStateOf<Job?>(null) }
                 val alpha by animateFloatAsState(
                     targetValue = if (appeared) 1f else 0f,
                     animationSpec = CameraMotion.mediumTween(),
@@ -340,14 +361,62 @@ private fun PhotoContent(capture: LastCapture, previewLoader: MediaPreviewLoader
                     animationSpec = CameraMotion.enterTween(),
                     label = "photoScale",
                 )
+                val rotation by animateFloatAsState(
+                    targetValue = rotationTarget,
+                    animationSpec = CameraMotion.mediumTween(),
+                    label = "photoRotation",
+                )
+                val startFling: (Float, Float, Float, Float) -> Unit = { vx, vy, viewWidth, viewHeight ->
+                    flingJob?.cancel()
+                    val currentZoom = zoom
+                    val speed = hypot(vx, vy)
+                    if (currentZoom.isZoomed && viewWidth > 0f && viewHeight > 0f && speed >= FLING_MIN_VELOCITY) {
+                        flingJob = scope.launch {
+                            var velocityX = vx
+                            var velocityY = vy
+                            var lastFrame = withFrameNanos { it }
+                            while (isActive) {
+                                val frame = withFrameNanos { it }
+                                val dt = ((frame - lastFrame) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                                lastFrame = frame
+                                val decay = exp(-FLING_DECAY_PER_SECOND * dt)
+                                val dx = velocityX * (1f - decay) / FLING_DECAY_PER_SECOND
+                                val dy = velocityY * (1f - decay) / FLING_DECAY_PER_SECOND
+                                velocityX *= decay
+                                velocityY *= decay
+                                val before = zoom
+                                val next = PhotoZoomPolicy.clampOffset(
+                                    current = before,
+                                    offsetX = before.offsetX + dx,
+                                    offsetY = before.offsetY + dy,
+                                    viewWidth = viewWidth,
+                                    viewHeight = viewHeight,
+                                )
+                                // 已到达某方向边缘时停止该方向速度，另一方向继续自然减速
+                                if (next.offsetX == before.offsetX) velocityX = 0f
+                                if (next.offsetY == before.offsetY) velocityY = 0f
+                                zoom = next
+                                if (hypot(velocityX, velocityY) < FLING_STOP_VELOCITY) break
+                            }
+                        }
+                    }
+                }
+                val rotatePhoto: () -> Unit = {
+                    flingJob?.cancel()
+                    zoom = PhotoZoom()
+                    rotationTurns = PhotoZoomPolicy.nextRotation(rotationTurns)
+                    rotationTarget += PhotoZoomPolicy.ROTATION_STEP_DEGREES.toFloat()
+                    haptics.tick()
+                }
                 Image(
                     bitmap = state.bitmap.asImageBitmap(),
-                    contentDescription = "${capture.displayName}，双指缩放或双击放大",
+                    contentDescription = "${capture.displayName}，双指缩放、双击放大或拖动查看",
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .fillMaxSize()
                         .pointerInput(state.bitmap) {
                             detectTransformGestures { _, pan, zoomDelta, _ ->
+                                flingJob?.cancel()
                                 zoom = PhotoZoomPolicy.transform(
                                     current = zoom,
                                     zoomDelta = zoomDelta,
@@ -361,6 +430,7 @@ private fun PhotoContent(capture: LastCapture, previewLoader: MediaPreviewLoader
                         .pointerInput(state.bitmap) {
                             detectTapGestures(
                                 onDoubleTap = { tap ->
+                                    flingJob?.cancel()
                                     zoom = PhotoZoomPolicy.toggle(
                                         current = zoom,
                                         tapX = tap.x,
@@ -372,13 +442,87 @@ private fun PhotoContent(capture: LastCapture, previewLoader: MediaPreviewLoader
                                 },
                             )
                         }
+                        // 仅旁路观测单指拖动速度（不消费事件，不影响缩放 / 双击），松手后按速度惯性滑动
+                        .pointerInput(state.bitmap) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(
+                                    requireUnconsumed = false,
+                                    pass = PointerEventPass.Initial,
+                                )
+                                flingJob?.cancel()
+                                val tracker = VelocityTracker()
+                                tracker.addPosition(down.uptimeMillis, down.position)
+                                var multiTouch = false
+                                var pressedCount = 1
+                                while (pressedCount > 0) {
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    var count = 0
+                                    var sumX = 0f
+                                    var sumY = 0f
+                                    var time = down.uptimeMillis
+                                    event.changes.forEach { change ->
+                                        if (change.pressed) {
+                                            count += 1
+                                            sumX += change.position.x
+                                            sumY += change.position.y
+                                            if (change.uptimeMillis >= time) time = change.uptimeMillis
+                                        }
+                                    }
+                                    pressedCount = count
+                                    if (count > 1) multiTouch = true
+                                    if (count > 0) {
+                                        tracker.addPosition(time, Offset(sumX / count, sumY / count))
+                                    }
+                                }
+                                // 双指捏合结束的手势不触发惯性，避免抬手瞬间的质心跳变误判速度
+                                if (!multiTouch) {
+                                    val velocity = tracker.calculateVelocity()
+                                    startFling(
+                                        velocity.x,
+                                        velocity.y,
+                                        size.width.toFloat(),
+                                        size.height.toFloat(),
+                                    )
+                                }
+                            }
+                        }
                         .graphicsLayer {
+                            val bitmap = state.bitmap
+                            // 旋转 90° / 270° 后宽高互换，按相反方向补偿 Fit 缩放比例，避免画面超出屏幕
+                            val rotatedFitScale = if (
+                                PhotoZoomPolicy.isQuarterTurn(rotationTurns) &&
+                                bitmap.width > 0 &&
+                                bitmap.height > 0 &&
+                                size.width > 0f &&
+                                size.height > 0f
+                            ) {
+                                val bitmapWidth = bitmap.width.toFloat()
+                                val bitmapHeight = bitmap.height.toFloat()
+                                val fitScale = minOf(size.width / bitmapWidth, size.height / bitmapHeight)
+                                val rotatedFit = minOf(size.width / bitmapHeight, size.height / bitmapWidth)
+                                if (fitScale > 0f && rotatedFit.isFinite()) rotatedFit / fitScale else 1f
+                            } else {
+                                1f
+                            }
                             this.alpha = alpha
-                            scaleX = enterScale * zoom.scale
-                            scaleY = enterScale * zoom.scale
+                            scaleX = enterScale * zoom.scale * rotatedFitScale
+                            scaleY = enterScale * zoom.scale * rotatedFitScale
                             translationX = zoom.offsetX
                             translationY = zoom.offsetY
+                            rotationZ = rotation
                         },
+                )
+                CameraCircleButton(
+                    icon = CameraIcons.Rotate,
+                    contentDescription = "旋转照片（当前 ${PhotoZoomPolicy.rotationDegrees(rotationTurns)}°）",
+                    onClick = rotatePhoto,
+                    size = 44.dp,
+                    iconSize = 21.dp,
+                    background = Color(0x80000000),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .navigationBarsPadding()
+                        .padding(end = 16.dp, bottom = 72.dp),
                 )
             }
         }

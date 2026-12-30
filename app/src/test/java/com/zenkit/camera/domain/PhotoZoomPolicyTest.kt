@@ -146,4 +146,52 @@ class PhotoZoomPolicyTest {
         val zoomed = PhotoZoom(scale = 3f, offsetX = 120f, offsetY = -80f)
         assertEquals(PhotoZoom(), PhotoZoomPolicy.toggle(zoomed, 10f, 20f, 1000f, 2000f))
     }
+
+    @Test
+    fun rotationWrapsQuarterTurnsAndReportsDegrees() {
+        assertEquals(0, PhotoZoomPolicy.nextRotation(0))
+        assertEquals(1, PhotoZoomPolicy.nextRotation(1))
+        assertEquals(3, PhotoZoomPolicy.nextRotation(3))
+        assertEquals(0, PhotoZoomPolicy.nextRotation(4))
+        assertEquals(1, PhotoZoomPolicy.nextRotation(5))
+        assertEquals(3, PhotoZoomPolicy.nextRotation(-1))
+        assertEquals(0, PhotoZoomPolicy.nextRotation(-4))
+        assertEquals(0, PhotoZoomPolicy.rotationDegrees(0))
+        assertEquals(90, PhotoZoomPolicy.rotationDegrees(1))
+        assertEquals(180, PhotoZoomPolicy.rotationDegrees(2))
+        assertEquals(270, PhotoZoomPolicy.rotationDegrees(3))
+        assertEquals(90, PhotoZoomPolicy.rotationDegrees(-3))
+        assertFalse(PhotoZoomPolicy.isQuarterTurn(0))
+        assertTrue(PhotoZoomPolicy.isQuarterTurn(1))
+        assertFalse(PhotoZoomPolicy.isQuarterTurn(2))
+        assertTrue(PhotoZoomPolicy.isQuarterTurn(3))
+        assertTrue(PhotoZoomPolicy.isQuarterTurn(-1))
+    }
+
+    @Test
+    fun clampOffsetLimitsPanAndSanitizesInvalidValues() {
+        val zoomed = PhotoZoom(scale = 2f)
+        val clamped = PhotoZoomPolicy.clampOffset(zoomed, 2000f, -3000f, 1000f, 2000f)
+        assertEquals(PhotoZoom(scale = 2f, offsetX = 500f, offsetY = -1000f), clamped)
+
+        val within = PhotoZoomPolicy.clampOffset(zoomed, 120f, -80f, 1000f, 2000f)
+        assertEquals(PhotoZoom(scale = 2f, offsetX = 120f, offsetY = -80f), within)
+
+        val atOne = PhotoZoomPolicy.clampOffset(PhotoZoom(scale = 1f), 300f, -200f, 1000f, 2000f)
+        assertEquals(PhotoZoom(), atOne)
+
+        val dirty = PhotoZoomPolicy.clampOffset(
+            current = PhotoZoom(scale = Float.POSITIVE_INFINITY),
+            offsetX = Float.NaN,
+            offsetY = Float.POSITIVE_INFINITY,
+            viewWidth = Float.NaN,
+            viewHeight = -10f,
+        )
+        assertEquals(PhotoZoom(scale = 1f), dirty)
+
+        val extreme = PhotoZoomPolicy.clampOffset(zoomed, 2000f, 2000f, 1000f, 2000f)
+        assertEquals(500f, extreme.offsetX)
+        assertEquals(1000f, extreme.offsetY)
+        assertEquals(2f, extreme.scale)
+    }
 }
