@@ -91,4 +91,31 @@ class PermissionPolicyTest {
         assertFalse(PermissionPolicy.hasCameraAccess(34, emptySet()))
         assertFalse(PermissionPolicy.canRecordAudio(emptySet()))
     }
+
+    @Test
+    fun guideChangesWithPermissionState() {
+        val initial = PermissionPolicy.guide(denied = false, permanentlyDenied = false)
+        assertEquals("需要相机权限", initial.title)
+        assertTrue(initial.description.contains("不会上传"))
+
+        val denied = PermissionPolicy.guide(denied = true, permanentlyDenied = false)
+        assertEquals("开启相机权限后开始拍摄", denied.title)
+        assertTrue(denied.description.contains("重新授权"))
+
+        val blocked = PermissionPolicy.guide(denied = true, permanentlyDenied = true)
+        assertEquals("相机权限已被关闭", blocked.title)
+        assertTrue(blocked.description.contains("系统设置"))
+    }
+
+    @Test
+    fun itemsMarkRequiredAndOptionalPermissions() {
+        val modern = PermissionPolicy.items(34)
+        assertEquals(listOf("相机", "麦克风"), modern.map { it.title })
+        assertTrue(modern[0].required)
+        assertFalse(modern[1].required)
+
+        val legacy = PermissionPolicy.items(28)
+        assertEquals(listOf("相机", "麦克风", "存储"), legacy.map { it.title })
+        assertTrue(legacy.last().required)
+    }
 }

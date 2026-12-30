@@ -1,5 +1,18 @@
 package com.zenkit.camera.domain
 
+/** 权限引导文案：随首次进入 / 被拒 / 永久拒绝切换，避免用户不知道下一步该做什么。 */
+data class PermissionGuide(
+    val title: String,
+    val description: String,
+)
+
+/** 权限说明条目：区分必需与可选权限，展示在引导页上。 */
+data class PermissionItem(
+    val title: String,
+    val description: String,
+    val required: Boolean,
+)
+
 /** 权限策略：Android 13+ 不再需要存储写权限，Android 10 及以下写公共目录需要 WRITE_EXTERNAL_STORAGE。 */
 object PermissionPolicy {
 
@@ -35,4 +48,47 @@ object PermissionPolicy {
 
     /** 麦克风权限只影响录像是否带声音，不阻塞录制。 */
     fun canRecordAudio(granted: Set<String>): Boolean = RECORD_AUDIO in granted
+
+    /** 按权限状态生成引导页标题与说明：首次申请 / 被拒仍可弹窗 / 永久拒绝只能去系统设置。 */
+    fun guide(denied: Boolean, permanentlyDenied: Boolean): PermissionGuide = when {
+        permanentlyDenied -> PermissionGuide(
+            title = "相机权限已被关闭",
+            description = "系统已不再弹出授权窗口。请前往系统设置 → 权限，允许「相机」访问相机（麦克风可选），返回后即可开始拍摄。",
+        )
+        denied -> PermissionGuide(
+            title = "开启相机权限后开始拍摄",
+            description = "未授予相机权限，暂时无法预览和拍摄。点击「重新授权」再次申请；如果系统不再弹窗，可前往系统设置手动开启。",
+        )
+        else -> PermissionGuide(
+            title = "需要相机权限",
+            description = "「相机」需要相机权限来预览画面、拍照和录像；麦克风权限用于录制带声音的视频。拍摄的照片和视频只保存在本机相册，不会上传，也不会联网。",
+        )
+    }
+
+    /** 当前系统版本需要说明的权限条目（麦克风为可选，旧系统补充存储权限）。 */
+    fun items(sdkInt: Int): List<PermissionItem> = buildList {
+        add(
+            PermissionItem(
+                title = "相机",
+                description = "用于取景预览、拍照与录像",
+                required = true,
+            ),
+        )
+        add(
+            PermissionItem(
+                title = "麦克风",
+                description = "用于录制带声音的视频；不授权也可静音录像",
+                required = false,
+            ),
+        )
+        if (sdkInt <= LEGACY_STORAGE_MAX_SDK) {
+            add(
+                PermissionItem(
+                    title = "存储",
+                    description = "旧版系统保存照片、视频到系统相册所必需",
+                    required = true,
+                ),
+            )
+        }
+    }
 }

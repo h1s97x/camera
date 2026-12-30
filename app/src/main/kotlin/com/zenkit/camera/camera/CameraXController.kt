@@ -34,6 +34,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.Observer
 import com.zenkit.camera.data.MediaOutputStore
 import com.zenkit.camera.data.PhotoSaver
+import com.zenkit.camera.domain.CameraErrorPolicy
 import com.zenkit.camera.domain.CameraLens
 import com.zenkit.camera.domain.CameraSettings
 import com.zenkit.camera.domain.CaptureMode
@@ -123,7 +124,7 @@ class CameraXController(
         future.addListener({
             val provider = runCatching { future.get() }.getOrNull()
             if (provider == null) {
-                listener?.onCameraUnavailable("相机服务初始化失败，请重启应用后重试")
+                listener?.onCameraUnavailable(CameraErrorPolicy.SERVICE_INIT_FAILED)
                 return@addListener
             }
             cameraProvider = provider
@@ -256,7 +257,7 @@ class CameraXController(
         if (released) return
         val capture = imageCapture
         if (capture == null) {
-            listener?.onPhotoFailed("相机尚未就绪，请稍候再试")
+            listener?.onPhotoFailed(CameraErrorPolicy.PHOTO_NOT_READY)
             return
         }
         if (photoInFlight || recording != null) return
@@ -401,7 +402,7 @@ class CameraXController(
                 hasBack -> CameraLens.BACK
                 hasFront -> CameraLens.FRONT
                 else -> {
-                    listener?.onCameraUnavailable("未检测到可用摄像头")
+                    listener?.onCameraUnavailable(CameraErrorPolicy.NO_CAMERA)
                     return
                 }
             }
@@ -490,7 +491,7 @@ class CameraXController(
             )
         } catch (error: Exception) {
             clearCameraReferences()
-            listener?.onCameraUnavailable("无法打开相机：${error.message ?: "未知错误"}")
+            listener?.onCameraUnavailable(CameraErrorPolicy.openFailureMessage(error.message))
         }
     }
 

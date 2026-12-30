@@ -1,5 +1,6 @@
 package com.zenkit.camera.ui
 
+import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -46,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.zenkit.camera.domain.PermissionPolicy
 import com.zenkit.camera.ui.components.CameraIcons
 import com.zenkit.camera.ui.components.CameraReveal
 import com.zenkit.camera.ui.components.pressBounce
@@ -72,6 +74,8 @@ fun PermissionScreen(
     val settingsInteraction = remember { MutableInteractionSource() }
     val showSettingsEntry = denied && !permanentlyDenied
     val showGuide = denied || permanentlyDenied
+    val guide = PermissionPolicy.guide(denied, permanentlyDenied)
+    val items = remember { PermissionPolicy.items(Build.VERSION.SDK_INT) }
 
     var entered by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { entered = true }
@@ -150,7 +154,7 @@ fun PermissionScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
-                        text = "需要相机权限",
+                        text = guide.title,
                         style = MaterialTheme.typography.headlineLarge.copy(
                             fontSize = 25.sp,
                             lineHeight = 32.sp,
@@ -161,7 +165,7 @@ fun PermissionScreen(
                     )
                     Spacer(Modifier.height(12.dp))
                     Text(
-                        text = "「相机」需要相机权限来预览画面、拍照和录像；麦克风权限用于录制带声音的视频。拍摄的照片和视频只保存在本机相册，不会上传，也不会联网。",
+                        text = guide.description,
                         style = MaterialTheme.typography.bodyLarge,
                         color = palette.muted,
                         textAlign = TextAlign.Center,
@@ -169,7 +173,71 @@ fun PermissionScreen(
                 }
             }
 
-            Spacer(Modifier.height(30.dp))
+            Spacer(Modifier.height(20.dp))
+
+            // 权限说明卡片：区分必需 / 可选权限，被拒后仍保留以便用户理解用途
+            CameraReveal(shown = entered, delayMs = 90, slide = 16, modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth(0.86f)
+                        .clip(CameraShapes.InnerCard)
+                        .background(palette.surface.copy(alpha = 0.88f))
+                        .border(1.dp, palette.hairline, CameraShapes.InnerCard)
+                        .padding(horizontal = 14.dp, vertical = 4.dp),
+                ) {
+                    items.forEachIndexed { index, item ->
+                        if (index > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(1.dp)
+                                    .background(palette.hairline),
+                            )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .background(if (item.required) palette.accent else palette.muted, CircleShape),
+                            )
+                            Spacer(Modifier.size(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = item.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = palette.text,
+                                )
+                                Spacer(Modifier.height(1.dp))
+                                Text(
+                                    text = item.description,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.muted,
+                                )
+                            }
+                            Spacer(Modifier.size(8.dp))
+                            Text(
+                                text = if (item.required) "必需" else "可选",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Medium,
+                                color = if (item.required) palette.onAccentSoft else palette.muted,
+                                modifier = Modifier
+                                    .clip(CameraShapes.Pill)
+                                    .background(
+                                        if (item.required) palette.accentSoft else palette.surfaceAlt,
+                                    )
+                                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(24.dp))
 
             CameraReveal(shown = entered, delayMs = 120, slide = 18, modifier = Modifier.fillMaxWidth()) {
                 Column(
