@@ -8,6 +8,9 @@ The format is based on Keep a Changelog.
 
 ### Added
 
+- 拍照画幅比例切换：新增 `PhotoAspectRatio`（4:3 / 1:1 / 16:9，竖屏成片对应 3:4 / 1:1 / 9:16，默认 4:3），取景页顶部新增画幅快捷按钮（仅拍照模式空闲时循环切换）并在设置面板加入「照片画幅比例」分段选择；预览容器、快门区布局与 CameraX `ViewPort` 随画幅切换（视频固定 9:16），取景与成片共享同一裁剪区域；`CameraSettings` 新增 `photoAspectRatio`（`SettingsCodec` 增加 `ar=` 字段并容错回退默认）；新增 `PhotoAspectRatioTest`（3 个单测）以及编解码 / UiState / ViewModel 单测。
+- 照片分辨率档位：新增 `PhotoResolution`（标准长边 ≤1920px / 高清 ≤4096px / 原图），`PhotoSaver` 在旋转摆正后按长边等比降采样再叠加水印与压缩，`CameraSettings` 新增 `photoResolution`（`SettingsCodec` 增加 `pr=` 字段，旧配置缺省回退原图）；设置面板新增「照片分辨率」分段选择并显示档位说明；新增 `PhotoResolutionTest`（3 个单测）以及编解码 / ViewModel 单测。
+- 视频码率档位：新增 `VideoBitrate`（自动 / 标准 / 高，标准目标 8 / 16 / 48 Mbps、高目标 10 / 20 / 60 Mbps 按分辨率），通过 `Recorder.Builder.setTargetVideoEncodingBitRate` 设置目标码率（设备拒绝时忽略并沿用自动码率）；`RecordingStoragePolicy` 的开录空间门槛与剩余可录时间估算支持码率参数（高码率 ×1.25：125 / 250 / 500 MB 门槛与对应码率估算），空间不足提示附带码率档位；`CameraSettings` 新增 `videoBitrate`（`SettingsCodec` 增加 `vb=` 字段，旧配置缺省回退自动）与 `videoQuality` 设置写入持久化；设置面板「视频画质」更名为「视频分辨率」并新增「视频码率」分段选择；新增 `CameraQualityTest` 码率用例与 `RecordingStoragePolicyTest` / ViewModel / 编解码单测。
 - 前置屏幕补光：照片模式、前置镜头且闪光灯为「开」时，按下快门先全屏点亮纯白约 0.35 秒再触发拍照（倒计时结束同样生效）；亮屏期间快门与触控被拦截，退到后台 / 打开设置或预览 / 切换镜头或模式即取消；新增 `ScreenFlashPolicy`（4 个单测）以及 UiState / ViewModel 单测。
 - 录像前存储空间检查：按录像画质要求最低可用空间（720P 100 MB / 1080P 200 MB / 4K 400 MB），不足时拦截开录并提示清理，避免录到一半因空间耗尽中断丢素材；新增 `RecordingStoragePolicy`（3 个单测）与 2 个 ViewModel 单测。
 - 视频全屏预览支持进度条与静音切换：底部新增控制条（播放 / 暂停、可拖动进度滑块、已播 / 总时长、静音开关），播放中周期同步进度、拖动松手后跳转，暂停时保留中央继续播放键；新增音量开 / 关矢量图标。
@@ -24,7 +27,7 @@ The format is based on Keep a Changelog.
 - 水印位置可选：设置面板水印开启后新增「左下 / 右下 / 左上 / 右上」四角分段选择，`CameraSettings` 新增 `watermarkPosition`（`SettingsCodec` 增加 `wp=` 字段，旧配置缺省回退左下角），`WatermarkGeometry` 计算四角布局并供 `WatermarkPainter` 使用；新增 `WatermarkPositionTest`（5 个单测）与编解码 / ViewModel 单测。
 - 照片预览缩放：照片全屏预览支持双指缩放（1x–4x）、放大后拖动查看、双击在 1x 与 2.5x 间切换；双击改为以点击位置为中心放大到 2.5x（点击点保持原位，靠边自动夹取平移范围），再次双击还原 1x；`PhotoZoomPolicy.toggle` 新增点击坐标与视图尺寸参数，新增 4 个边界单测。
 - 领域枚举契约单测：新增 `CameraModeTest` / `CameraQualityTest`（7 个单测）覆盖镜头切换、闪光灯三档循环与录像补光开关、模式文案、照片 / 视频画质标签与存储门槛递增。
-- 单测补齐：`SettingsCodec` / `LastCaptureCodec` / `RecordingTimer` / `ZoomPolicy` / `PermissionPolicy` / `RecordingStoragePolicy` / `WatermarkFormatter` / `ShutterPolicy` / `PhotoNaming` / `LaunchAction` 与 `CameraViewModel` 补充边界与异常场景测试，单测总数 74 → 165。
+- 单测补齐：`SettingsCodec` / `LastCaptureCodec` / `RecordingTimer` / `ZoomPolicy` / `PermissionPolicy` / `RecordingStoragePolicy` / `WatermarkFormatter` / `ShutterPolicy` / `PhotoNaming` / `LaunchAction` 与 `CameraViewModel` 补充边界与异常场景测试，单测总数 74 → 182。
 
 ### Fixed
 
@@ -53,6 +56,8 @@ The format is based on Keep a Changelog.
 - 权限被永久拒绝后仍可前往系统设置：记录是否曾发起过权限申请，并结合 `shouldShowRequestPermissionRationale` 判定永久拒绝；永久拒绝时主按钮直接变为「前往系统设置开启权限」并跳转应用详情页，不再重复弹窗无效的授权申请（`PermissionPolicy.required` / `isPermanentlyDenied`，新增 2 个单测）。
 
 ### Changed
+- 取景画幅随所选拍照画幅切换：预览容器按 `CameraUiState.previewAspectRatio` 居中显示（照片跟随 4:3 / 1:1 / 16:9 的竖屏比例，视频固定 9:16），切换拍照画幅时重新绑定 CameraX `ViewPort` 以保持取景与成片裁剪一致。
+- 设置面板「视频画质」更名为「视频分辨率」，并补充各分辨率与码率目标说明。
 - 移除传递依赖带入的 `ACCESS_NETWORK_STATE` 权限：在清单中用 `tools:node="remove"` 移除（由 `camera-video` 传递依赖的 `media3-common` 声明），应用不申请任何网络相关权限。
 - 变焦快捷档位补充 5x：`ZoomPolicy.presets` 在最大变焦 ≥5x 时在 2x 之后追加 5x 档位，并更新单测。
 
