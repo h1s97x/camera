@@ -226,4 +226,29 @@ class CameraUiStateTest {
         assertNull(nonPreset.selectedPreset)
         assertEquals("3.3x", nonPreset.zoomLabel)
     }
+
+    @Test
+    fun exposureDerivedValuesFollowRangeAndReadiness() {
+        val unsupported = CameraUiState(cameraReady = true)
+        assertFalse(unsupported.exposureSupported)
+        assertFalse(unsupported.canAdjustExposure)
+        assertEquals("EV 0.0", unsupported.exposureLabel)
+        assertEquals(0.5f, unsupported.exposureFraction)
+
+        val notReady = CameraUiState(exposureMinIndex = -6, exposureMaxIndex = 6, exposureStepEv = 0.5f)
+        assertTrue(notReady.exposureSupported)
+        assertFalse(notReady.canAdjustExposure)
+
+        val ready = notReady.copy(cameraReady = true, exposureIndex = 2)
+        assertTrue(ready.canAdjustExposure)
+        assertEquals("EV +1.0", ready.exposureLabel)
+        assertEquals((2 + 6) / 12f, ready.exposureFraction)
+
+        val dark = ready.copy(exposureIndex = -6)
+        assertEquals("EV -3.0", dark.exposureLabel)
+        assertEquals(0f, dark.exposureFraction)
+
+        val bright = ready.copy(exposureIndex = 6)
+        assertEquals(1f, bright.exposureFraction)
+    }
 }

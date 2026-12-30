@@ -4,9 +4,12 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.ImageFormat
+import android.hardware.camera2.CameraCharacteristics
 import android.net.Uri
 import android.util.Rational
 import android.view.Surface
+import androidx.camera.camera2.interop.Camera2CameraInfo
+import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.FocusMeteringAction
@@ -34,6 +37,7 @@ import com.zenkit.camera.data.PhotoSaver
 import com.zenkit.camera.domain.CameraLens
 import com.zenkit.camera.domain.CameraSettings
 import com.zenkit.camera.domain.CaptureMode
+import com.zenkit.camera.domain.ExposurePolicy
 import com.zenkit.camera.domain.FlashMode
 import com.zenkit.camera.domain.LastCapture
 import com.zenkit.camera.domain.MediaKind
@@ -90,6 +94,10 @@ class CameraXController(
     private var currentZoomRatio = 1f
     private var minZoomRatio = 1f
     private var maxZoomRatio = 1f
+    private var exposureMinIndex = 0
+    private var exposureMaxIndex = 0
+    private var exposureStepEv = ExposurePolicy.DEFAULT_STEP_EV
+    private var requestedExposureIndex = 0
     private var photoInFlight = false
     private var pendingRebind = false
 
@@ -175,8 +183,9 @@ class CameraXController(
         if (recording != null || photoInFlight) return
         if (this.lens == lens) return
         this.lens = lens
-        // 切换镜头后视角变化大，回到 1x 更符合直觉。
+        // 切换镜头后视角变化大，回到 1x 且曝光补偿归零更符合直觉。
         pendingZoom = 1f
+        requestedExposureIndex = 0
         cameraProvider?.let { provider ->
             if (lifecycleOwner != null && previewView != null) bindCamera(provider)
         }
@@ -224,6 +233,17 @@ class CameraXController(
                 .build()
             cam.cameraControl.startFocusAndMetering(action)
         }
+    }
+
+    override fun setExposureCompensationIndex(index: Int) {
+        if (exposureMaxIndex <= exposureMinIndex) {
+            requestedExposureIndex = 0
+            return
+        }
+        val clamped = ExposurePolicy.clampIndex(index, exposureMinIndex, exposureMaxIndex)
+        requestedExposureIndex = clamped
+        val cam = camera ?: return
+        runCatching { cam.cameraControl.setExposureCompensationIndex(clamped) }
     }
 
     override fun takePhoto() {
@@ -421,6 +441,24 @@ class CameraXController(
             observedCamera = bound
             bound.cameraInfo.zoomState.observe(owner, zoomObserver)
 
+            val exposureState = bound.cameraInfo.exposureState
+            val exposureRange = exposureState.exposureCompensationRange
+            val exposureSupported = exposureState.isExposureCompensationSupported &&
+                exposureRange.upper > exposureRange.lower
+            exposureMinIndex = if (exposureSupported) exposureRange.lower else 0
+            exposureMaxIndex = if (exposureSupported) exposureRange.upper else 0
+            exposureStepEv = readExposureStep(bound.cameraInfo)
+            if (exposureSupported) {
+                requestedExposureIndex = ExposurePolicy.clampIndex(
+                    requestedExposureIndex,
+                    exposureMinIndex,
+                    exposureMaxIndex,
+                )
+                runCatching { bound.cameraControl.setExposureCompensationIndex(requestedExposureIndex) }
+            } else {
+                requestedExposureIndex = 0
+            }
+
             listener?.onCameraBound(
                 CameraCapabilities(
                     lens = actualLens,
@@ -429,6 +467,9 @@ class CameraXController(
                     hasBackCamera = hasBack,
                     minZoomRatio = minZoomRatio,
                     maxZoomRatio = maxZoomRatio,
+                    exposureMinIndex = exposureMinIndex,
+                    exposureMaxIndex = exposureMaxIndex,
+                    exposureStepEv = exposureStepEv,
                 ),
             )
         } catch (error: Exception) {
@@ -493,6 +534,20 @@ class CameraXController(
         videoCapture = null
         minZoomRatio = 1f
         maxZoomRatio = 1f
+        exposureMinIndex = 0
+        exposureMaxIndex = 0
+        exposureStepEv = ExposurePolicy.DEFAULT_STEP_EV
+    }
+
+    /** 读取每档曝光补偿对应的 EV 步长（如 1/3 EV）；读取失败时退回常见默认值。 */
+    @OptIn(ExperimentalCamera2Interop::class)
+    private fun readExposureStep(info: androidx.camera.core.CameraInfo): Float {
+        val rational = runCatching {
+            Camera2CameraInfo.from(info)
+                .getCameraCharacteristic(CameraCharacteristics.CONTROL_AE_COMPENSATION_STEP)
+        }.getOrNull() ?: return ExposurePolicy.DEFAULT_STEP_EV
+        val step = runCatching { rational.toFloat() }.getOrNull() ?: return ExposurePolicy.DEFAULT_STEP_EV
+        return ExposurePolicy.stepEv(step)
     }
 
     private fun applyTorch(target: Camera?) {

@@ -31,6 +31,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -98,6 +99,7 @@ import com.zenkit.camera.camera.CameraController
 import com.zenkit.camera.data.MediaPreviewLoader
 import com.zenkit.camera.domain.CameraLens
 import com.zenkit.camera.domain.CaptureMode
+import com.zenkit.camera.domain.ExposurePolicy
 import com.zenkit.camera.domain.FlashMode
 import com.zenkit.camera.domain.LastCapture
 import com.zenkit.camera.domain.LevelPolicy
@@ -124,6 +126,9 @@ import kotlinx.coroutines.withContext
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+
+/** 对焦圈 / 曝光刻度在松手后保留的时长（毫秒）。 */
+private const val FOCUS_RING_VISIBLE_MS = 1600L
 
 /**
  * 相机取景页：CameraX 预览 + 网格 / 对焦圈 / 变焦档位 / 模式与快门控制 + 设置面板。
@@ -192,6 +197,17 @@ private fun CameraScreenContent(
     var focusPoint by remember { mutableStateOf<Offset?>(null) }
     var lastFocusPoint by remember { mutableStateOf(Offset.Zero) }
     var focusTick by remember { mutableIntStateOf(0) }
+    var evDragging by remember { mutableStateOf(false) }
+    var evDragBaseIndex by remember { mutableIntStateOf(0) }
+    var evDragTotalPx by remember { mutableFloatStateOf(0f) }
+    var zoomHintVisible by remember { mutableStateOf(false) }
+    var zoomHintTick by remember { mutableIntStateOf(0) }
+    val screenHaptics = rememberCameraHaptics()
+    val exposureDragPxPerEv = with(density) { ExposurePolicy.DRAG_DP_PER_EV.dp.toPx() }
+    val currentExposureIndex by rememberUpdatedState(state.exposureIndex)
+    val currentExposureMin by rememberUpdatedState(state.exposureMinIndex)
+    val currentExposureMax by rememberUpdatedState(state.exposureMaxIndex)
+    val currentExposureStep by rememberUpdatedState(state.exposureStepEv)
     var lastCaptureBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     var lastCaptureLoading by remember { mutableStateOf(false) }
     var lastCaptureFailed by remember { mutableStateOf(false) }
@@ -252,17 +268,26 @@ private fun CameraScreenContent(
         }
     }
 
-    // 对焦圈短暂显示后自动消失；再次点击重新计时
-    LaunchedEffect(focusTick) {
-        if (focusTick > 0) {
-            delay(1200L)
+    // 对焦圈短暂显示后自动消失；曝光拖动期间保持显示，松手后重新计时
+    LaunchedEffect(focusTick, evDragging) {
+        if (focusTick > 0 && !evDragging) {
+            delay(FOCUS_RING_VISIBLE_MS)
             focusPoint = null
+        }
+    }
+
+    // 双指变焦手势期间显示倍率提示，松手后短暂保留再隐藏
+    LaunchedEffect(zoomHintTick) {
+        if (zoomHintTick > 0) {
+            delay(900L)
+            zoomHintVisible = false
         }
     }
 
     val currentZoom by rememberUpdatedState(state.zoomRatio)
     val minZoom by rememberUpdatedState(state.minZoomRatio)
     val maxZoom by rememberUpdatedState(state.maxZoomRatio)
+    val focusActive = focusPoint != null && state.canAdjustExposure
 
     // 取景画幅跟随成片：照片按所选画幅（4:3→3:4、1:1、16:9→9:16）、录像固定 9:16，切换时平滑过渡
     val previewAspect by animateFloatAsState(
@@ -272,7 +297,7 @@ private fun CameraScreenContent(
     )
 
     Box(modifier = modifier.fillMaxSize().background(palette.background)) {
-        // 取景画面 + 手势层（双指缩放 / 单击对焦）：容器按成片画幅居中排布，预览不再被全屏拉伸裁切
+        // 取景画面 + 手势层（双指缩放 / 单击对焦 / 对焦后上下拖动调曝光）：容器按成片画幅居中排布，预览不再被全屏拉伸裁切
         Box(
             modifier = Modifier
                 .align(Alignment.Center)
@@ -282,6 +307,8 @@ private fun CameraScreenContent(
                     detectTransformGestures { _, _, zoom, _ ->
                         if (zoom != 1f) {
                             viewModel.onZoomChange(ZoomPolicy.applyPinch(currentZoom, zoom, minZoom, maxZoom))
+                            zoomHintVisible = true
+                            zoomHintTick += 1
                         }
                     }
                 }
@@ -290,9 +317,51 @@ private fun CameraScreenContent(
                         focusPoint = offset
                         lastFocusPoint = offset
                         focusTick += 1
+                        screenHaptics.tick()
                         viewModel.onTapFocus(offset.x, offset.y)
                     }
-                },
+                }
+                .then(
+                    if (focusActive) {
+                        Modifier.pointerInput(focusActive) {
+                            detectVerticalDragGestures(
+                                onDragStart = {
+                                    evDragging = true
+                                    evDragBaseIndex = currentExposureIndex
+                                    evDragTotalPx = 0f
+                                    focusTick += 1
+                                    screenHaptics.tick()
+                                },
+                                onVerticalDrag = { change, dragAmount ->
+                                    change.consume()
+                                    evDragTotalPx += dragAmount
+                                    val next = ExposurePolicy.indexForDrag(
+                                        startIndex = evDragBaseIndex,
+                                        totalDragPx = evDragTotalPx,
+                                        dragPixelsPerEv = exposureDragPxPerEv,
+                                        stepEv = currentExposureStep,
+                                        minIndex = currentExposureMin,
+                                        maxIndex = currentExposureMax,
+                                    )
+                                    if (next != currentExposureIndex) {
+                                        screenHaptics.tick()
+                                        viewModel.onExposureChange(next)
+                                    }
+                                },
+                                onDragEnd = {
+                                    evDragging = false
+                                    focusTick += 1
+                                },
+                                onDragCancel = {
+                                    evDragging = false
+                                    focusTick += 1
+                                },
+                            )
+                        }
+                    } else {
+                        Modifier
+                    },
+                ),
         ) {
             AndroidView(
                 factory = { previewView },
@@ -323,6 +392,44 @@ private fun CameraScreenContent(
                 },
             ) {
                 FocusRing()
+            }
+            // 对焦 / 测光后上下拖动调曝光：右侧竖向 EV 刻度条，标签可点击归零
+            AnimatedVisibility(
+                visible = state.canAdjustExposure && (focusPoint != null || evDragging || state.exposureIndex != 0),
+                enter = fadeIn(CameraMotion.fastTween()),
+                exit = fadeOut(CameraMotion.fastTween()),
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 10.dp),
+            ) {
+                ExposureScale(
+                    fraction = state.exposureFraction,
+                    label = state.exposureLabel,
+                    onReset = {
+                        if (state.exposureIndex != 0) {
+                            screenHaptics.tick()
+                            viewModel.resetExposure()
+                        }
+                    },
+                )
+            }
+            AnimatedVisibility(
+                visible = focusActive && !evDragging && state.exposureIndex == 0,
+                enter = fadeIn(CameraMotion.fastTween()),
+                exit = fadeOut(CameraMotion.fastTween()),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 18.dp),
+            ) {
+                Text(
+                    text = "上下拖动调整曝光",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.9f),
+                    modifier = Modifier
+                        .clip(CameraShapes.Pill)
+                        .background(Color(0x99000000))
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                )
             }
             // 倒计时拍照：取景中央大号倒计时数字
             AnimatedVisibility(
@@ -486,7 +593,7 @@ private fun CameraScreenContent(
         ) {
             if (state.cameraReady && state.zoomPresets.size > 1) {
                 CameraReveal(shown = entered, delayMs = 40, slide = 16) {
-                    ZoomBar(state = state, onZoom = viewModel::onZoomPresetClick)
+                    ZoomBar(state = state, showLabel = zoomHintVisible, onZoom = viewModel::onZoomPresetClick)
                 }
                 Spacer(Modifier.height(12.dp))
             }
@@ -768,6 +875,86 @@ private fun LevelIndicator(enabled: Boolean, modifier: Modifier = Modifier) {
 }
 
 @Composable
+private fun ExposureScale(
+    fraction: Float,
+    label: String,
+    onReset: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalCameraPalette.current
+    val animatedFraction by animateFloatAsState(
+        targetValue = fraction,
+        animationSpec = CameraMotion.fastTween(),
+        label = "exposureFraction",
+    )
+    Column(
+        modifier = modifier
+            .width(54.dp)
+            .clip(CameraShapes.Card)
+            .background(Color(0x99000000))
+            .border(1.dp, Color.White.copy(alpha = 0.12f), CameraShapes.Card)
+            .padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = "+",
+            style = MaterialTheme.typography.labelMedium,
+            color = Color.White.copy(alpha = 0.8f),
+        )
+        Spacer(Modifier.height(4.dp))
+        Canvas(
+            modifier = Modifier
+                .width(22.dp)
+                .height(112.dp)
+                .semantics { contentDescription = "曝光补偿刻度" },
+        ) {
+            val cx = size.width / 2f
+            val top = 6.dp.toPx()
+            val bottom = size.height - 6.dp.toPx()
+            val span = bottom - top
+            for (i in 0..4) {
+                val y = bottom - span * i / 4f
+                val half = if (i == 2) 4.dp.toPx() else 2.5.dp.toPx()
+                drawLine(
+                    color = Color.White.copy(alpha = if (i == 2) 0.55f else 0.3f),
+                    start = Offset(cx - half, y),
+                    end = Offset(cx + half, y),
+                    strokeWidth = 1.dp.toPx(),
+                )
+            }
+            drawLine(
+                color = Color.White.copy(alpha = 0.28f),
+                start = Offset(cx, top),
+                end = Offset(cx, bottom),
+                strokeWidth = 1.dp.toPx(),
+            )
+            val thumbY = bottom - span * animatedFraction.coerceIn(0f, 1f)
+            drawCircle(color = Color.White.copy(alpha = 0.35f), radius = 6.dp.toPx(), center = Offset(cx, thumbY))
+            drawCircle(color = palette.accent, radius = 4.dp.toPx(), center = Offset(cx, thumbY))
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = "-",
+            style = MaterialTheme.typography.labelMedium,
+            color = Color.White.copy(alpha = 0.8f),
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+            fontWeight = FontWeight.SemiBold,
+            color = Color.White,
+            maxLines = 1,
+            modifier = Modifier
+                .clip(CameraShapes.Pill)
+                .clickable(role = Role.Button, onClick = onReset)
+                .semantics { contentDescription = "曝光补偿 $label，点击归零" }
+                .padding(horizontal = 6.dp, vertical = 2.dp),
+        )
+    }
+}
+
+@Composable
 private fun FocusRing(modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
@@ -842,6 +1029,7 @@ private fun RecordingPill(state: CameraUiState, modifier: Modifier = Modifier) {
 @Composable
 private fun ZoomBar(
     state: CameraUiState,
+    showLabel: Boolean,
     onZoom: (Float) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -849,7 +1037,7 @@ private fun ZoomBar(
     val haptics = rememberCameraHaptics()
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         AnimatedVisibility(
-            visible = state.selectedPreset == null,
+            visible = state.selectedPreset == null || showLabel,
             enter = fadeIn(CameraMotion.fastTween()) +
                 scaleIn(initialScale = 0.9f, animationSpec = CameraMotion.fastTween()),
             exit = fadeOut(CameraMotion.fastTween()) +

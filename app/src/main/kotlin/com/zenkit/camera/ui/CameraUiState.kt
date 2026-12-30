@@ -4,6 +4,7 @@ import com.zenkit.camera.domain.BurstPolicy
 import com.zenkit.camera.domain.CameraLens
 import com.zenkit.camera.domain.CameraSettings
 import com.zenkit.camera.domain.CaptureMode
+import com.zenkit.camera.domain.ExposurePolicy
 import com.zenkit.camera.domain.FlashMode
 import com.zenkit.camera.domain.LastCapture
 import com.zenkit.camera.domain.RecordingStatus
@@ -35,6 +36,11 @@ data class CameraUiState(
     val zoomRatio: Float = 1f,
     val minZoomRatio: Float = 1f,
     val maxZoomRatio: Float = 1f,
+    /** 曝光补偿当前档位索引（0 表示 0 EV）。 */
+    val exposureIndex: Int = 0,
+    val exposureMinIndex: Int = 0,
+    val exposureMaxIndex: Int = 0,
+    val exposureStepEv: Float = ExposurePolicy.DEFAULT_STEP_EV,
     val hasFlashUnit: Boolean = false,
     val hasFrontCamera: Boolean = false,
     val hasBackCamera: Boolean = false,
@@ -104,6 +110,22 @@ data class CameraUiState(
 
     val zoomLabel: String
         get() = ZoomPolicy.formatLabel(zoomRatio)
+
+    /** 设备是否支持曝光补偿（补偿索引范围跨至少 1 档）。 */
+    val exposureSupported: Boolean
+        get() = ExposurePolicy.isSupported(exposureMinIndex, exposureMaxIndex)
+
+    /** 是否允许在对焦后拖动调整曝光：相机就绪且设备支持曝光补偿。 */
+    val canAdjustExposure: Boolean
+        get() = cameraReady && exposureSupported
+
+    /** 曝光补偿文案，如 "EV +0.7" / "EV 0.0" / "EV -1.0"。 */
+    val exposureLabel: String
+        get() = ExposurePolicy.label(exposureIndex, exposureStepEv)
+
+    /** 曝光档位在竖向刻度条上的 0..1 位置（min 在底部 0，max 在顶部 1）。 */
+    val exposureFraction: Float
+        get() = ExposurePolicy.fraction(exposureIndex, exposureMinIndex, exposureMaxIndex)
 
     val timerText: String
         get() = RecordingTimer.formatDuration(elapsedMs)

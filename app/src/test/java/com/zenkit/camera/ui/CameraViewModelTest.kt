@@ -31,6 +31,7 @@ private class FakeController : CameraController {
     val calls = mutableListOf<String>()
     val zoomCalls = mutableListOf<Float>()
     val focusCalls = mutableListOf<Pair<Float, Float>>()
+    val exposureCalls = mutableListOf<Int>()
     var receivedSettings: CameraSettings? = null
     var released = false
 
@@ -61,6 +62,10 @@ private class FakeController : CameraController {
 
     override fun focus(x: Float, y: Float) {
         focusCalls += x to y
+    }
+
+    override fun setExposureCompensationIndex(index: Int) {
+        exposureCalls += index
     }
 
     override fun takePhoto() {
@@ -142,6 +147,9 @@ private fun bindFullCamera(
     hasBack: Boolean = true,
     minZoom: Float = 0.6f,
     maxZoom: Float = 5f,
+    exposureMinIndex: Int = 0,
+    exposureMaxIndex: Int = 0,
+    exposureStepEv: Float = 0f,
 ) {
     controller.listener?.onCameraBound(
         CameraCapabilities(
@@ -151,6 +159,9 @@ private fun bindFullCamera(
             hasBackCamera = hasBack,
             minZoomRatio = minZoom,
             maxZoomRatio = maxZoom,
+            exposureMinIndex = exposureMinIndex,
+            exposureMaxIndex = exposureMaxIndex,
+            exposureStepEv = exposureStepEv,
         ),
     )
 }
@@ -1284,5 +1295,105 @@ class CameraViewModelTest {
         vm.onShutterClick(audioEnabled = true)
         assertFalse(vm.state.value.screenFlashActive)
         assertEquals(listOf("takePhoto"), controller.calls)
+    }
+
+    @Test
+    fun exposureChangeClampsForwardsAndFormatsLabel() {
+        val vm = CameraViewModel(controller, preferences) { now }
+        bindFullCamera(controller, exposureMinIndex = -6, exposureMaxIndex = 6, exposureStepEv = 0.5f)
+        controller.exposureCalls.clear()
+
+        assertTrue(vm.state.value.exposureSupported)
+        assertTrue(vm.state.value.canAdjustExposure)
+        assertEquals("EV 0.0", vm.state.value.exposureLabel)
+        assertEquals(0.5f, vm.state.value.exposureFraction)
+
+        vm.onExposureChange(3)
+        assertEquals(3, vm.state.value.exposureIndex)
+        assertEquals("EV +1.5", vm.state.value.exposureLabel)
+        assertEquals(listOf(3), controller.exposureCalls)
+
+        // 超出范围按边界夹取
+        vm.onExposureChange(99)
+        assertEquals(6, vm.state.value.exposureIndex)
+        assertEquals("EV +3.0", vm.state.value.exposureLabel)
+        assertEquals(listOf(3, 6), controller.exposureCalls)
+
+        // 重复档位不重复下发
+        vm.onExposureChange(6)
+        assertEquals(listOf(3, 6), controller.exposureCalls)
+
+        vm.resetExposure()
+        assertEquals(0, vm.state.value.exposureIndex)
+        assertEquals("EV 0.0", vm.state.value.exposureLabel)
+        assertEquals(listOf(3, 6, 0), controller.exposureCalls)
+
+        // 已是 0 EV 时归零不产生额外调用
+        vm.resetExposure()
+        assertEquals(listOf(3, 6, 0), controller.exposureCalls)
+    }
+
+    @Test
+    fun exposureChangeIgnoredWhenUnsupportedOrCameraNotReady() {
+        val vm = CameraViewModel(controller, preferences) { now }
+        // 尚未绑定相机
+        vm.onExposureChange(2)
+        assertEquals(0, vm.state.value.exposureIndex)
+        assertTrue(controller.exposureCalls.isEmpty())
+
+        bindFullCamera(controller, exposureMinIndex = 0, exposureMaxIndex = 0)
+        assertFalse(vm.state.value.exposureSupported)
+        assertFalse(vm.state.value.canAdjustExposure)
+        vm.onExposureChange(2)
+        assertEquals(0, vm.state.value.exposureIndex)
+        assertTrue(controller.exposureCalls.isEmpty())
+    }
+
+    @Test
+    fun cameraBoundWithNoExposureSupportResetsPreviousExposure() {
+        val vm = CameraViewModel(controller, preferences) { now }
+        bindFullCamera(controller, exposureMinIndex = -4, exposureMaxIndex = 4, exposureStepEv = 0.5f)
+        vm.onExposureChange(3)
+        assertEquals(3, vm.state.value.exposureIndex)
+
+        bindFullCamera(controller, lens = CameraLens.FRONT, hasFlashUnit = false)
+        assertEquals(0, vm.state.value.exposureIndex)
+        assertFalse(vm.state.value.exposureSupported)
+        // 不支持曝光的镜头绑定后，仅状态归零，不再向引擎下发
+        assertEquals(listOf(3), controller.exposureCalls)
+    }
+
+    @Test
+    fun cameraBoundClampsStoredExposureAndForwardsWhenNonZero() {
+        val vm = CameraViewModel(controller, preferences) { now }
+        bindFullCamera(controller, exposureMinIndex = -8, exposureMaxIndex = 8, exposureStepEv = 0.5f)
+        vm.onExposureChange(8)
+        controller.exposureCalls.clear()
+
+        // 重绑到范围更窄的相机：原档位被夹到新上限并重新下发
+        bindFullCamera(controller, exposureMinIndex = -2, exposureMaxIndex = 2, exposureStepEv = 0.5f)
+        assertEquals(2, vm.state.value.exposureIndex)
+        assertEquals("EV +1.0", vm.state.value.exposureLabel)
+        assertEquals(listOf(2), controller.exposureCalls)
+    }
+
+    @Test
+    fun switchLensResetsExposureAndForwardsZero() {
+        val vm = CameraViewModel(controller, preferences) { now }
+        bindFullCamera(controller, exposureMinIndex = -4, exposureMaxIndex = 4, exposureStepEv = 0.5f)
+        vm.onExposureChange(2)
+        controller.exposureCalls.clear()
+
+        vm.switchLens()
+        assertEquals(CameraLens.FRONT, vm.state.value.lens)
+        assertEquals(0, vm.state.value.exposureIndex)
+        assertEquals(listOf(0), controller.exposureCalls)
+
+        // 从 0 EV 切换镜头不额外下发归零
+        bindFullCamera(controller, lens = CameraLens.FRONT, exposureMinIndex = -4, exposureMaxIndex = 4)
+        controller.exposureCalls.clear()
+        vm.switchLens()
+        assertEquals(CameraLens.BACK, vm.state.value.lens)
+        assertTrue(controller.exposureCalls.isEmpty())
     }
 }

@@ -16,6 +16,9 @@ data class CameraCapabilities(
     val hasBackCamera: Boolean,
     val minZoomRatio: Float = 1f,
     val maxZoomRatio: Float = 1f,
+    val exposureMinIndex: Int = 0,
+    val exposureMaxIndex: Int = 0,
+    val exposureStepEv: Float = 0f,
 )
 
 /** 相机引擎抽象：把 CameraX 的异步回调整理成与界面无关的回调接口，便于 ViewModel 单测。 */
@@ -61,6 +64,9 @@ interface CameraController {
 
     /** 点击对焦，坐标相对于预览视图（像素）。 */
     fun focus(x: Float, y: Float)
+
+    /** 对对焦 / 测光区域应用曝光补偿档位（CameraX 曝光补偿索引）；设备不支持时忽略。 */
+    fun setExposureCompensationIndex(index: Int) {}
 
     fun takePhoto()
 

@@ -6,11 +6,12 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.zenkit.camera.camera.CameraCapabilities
 import com.zenkit.camera.camera.CameraController
-import com.zenkit.camera.domain.COUNTDOWN_OPTIONS
 import com.zenkit.camera.domain.BurstPolicy
+import com.zenkit.camera.domain.COUNTDOWN_OPTIONS
 import com.zenkit.camera.domain.CameraPreferences
 import com.zenkit.camera.domain.CameraSettings
 import com.zenkit.camera.domain.CaptureMode
+import com.zenkit.camera.domain.ExposurePolicy
 import com.zenkit.camera.domain.FlashMode
 import com.zenkit.camera.domain.LastCapture
 import com.zenkit.camera.domain.PhotoAspectRatio
@@ -82,8 +83,10 @@ class CameraViewModel(
         if (!current.canSwitchLens) return
         cancelCountdown()
         val target = current.lens.toggled()
-        _state.update { it.copy(lens = target, zoomRatio = 1f) }
+        val resetExposure = current.canAdjustExposure && current.exposureIndex != 0
+        _state.update { it.copy(lens = target, zoomRatio = 1f, exposureIndex = 0) }
         controller.setLens(target)
+        if (resetExposure) controller.setExposureCompensationIndex(0)
     }
 
     fun selectMode(mode: CaptureMode) {
@@ -176,6 +179,21 @@ class CameraViewModel(
 
     fun onTapFocus(x: Float, y: Float) {
         controller.focus(x, y)
+    }
+
+    /** 对焦 / 测光后拖动曝光补偿：界面先按夹取结果回显，再通知引擎；设备不支持时忽略。 */
+    fun onExposureChange(index: Int) {
+        val current = _state.value
+        if (!current.canAdjustExposure) return
+        val clamped = ExposurePolicy.clampIndex(index, current.exposureMinIndex, current.exposureMaxIndex)
+        if (clamped == current.exposureIndex) return
+        _state.update { it.copy(exposureIndex = clamped) }
+        controller.setExposureCompensationIndex(clamped)
+    }
+
+    /** 曝光补偿归零（点击 EV 标签或切换镜头时调用）。 */
+    fun resetExposure() {
+        if (_state.value.exposureIndex != 0) onExposureChange(0)
     }
 
     /** 倒计时、前置屏幕补光与录像计时 / 剩余可录时长刷新，由界面在倒计时、补光或录制期间周期调用。 */
@@ -283,6 +301,13 @@ class CameraViewModel(
     // ---------- 引擎回调 ----------
 
     override fun onCameraBound(capabilities: CameraCapabilities) {
+        val previous = _state.value
+        val exposureSupported = ExposurePolicy.isSupported(capabilities.exposureMinIndex, capabilities.exposureMaxIndex)
+        val clampedExposure = if (exposureSupported) {
+            ExposurePolicy.clampIndex(previous.exposureIndex, capabilities.exposureMinIndex, capabilities.exposureMaxIndex)
+        } else {
+            0
+        }
         _state.update {
             it.copy(
                 lens = capabilities.lens,
@@ -291,9 +316,16 @@ class CameraViewModel(
                 hasBackCamera = capabilities.hasBackCamera,
                 minZoomRatio = capabilities.minZoomRatio,
                 maxZoomRatio = capabilities.maxZoomRatio,
+                exposureIndex = clampedExposure,
+                exposureMinIndex = capabilities.exposureMinIndex,
+                exposureMaxIndex = capabilities.exposureMaxIndex,
+                exposureStepEv = ExposurePolicy.stepEv(capabilities.exposureStepEv),
                 cameraReady = true,
                 cameraError = null,
             )
+        }
+        if (exposureSupported && clampedExposure != 0) {
+            controller.setExposureCompensationIndex(clampedExposure)
         }
         val current = _state.value
         applyFlashAndTorch(current.flashMode, current.mode)
