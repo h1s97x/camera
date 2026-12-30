@@ -1134,66 +1134,69 @@ private fun ModeSelector(
 ) {
     val palette = LocalCameraPalette.current
     val haptics = rememberCameraHaptics()
-    Row(
-        modifier = modifier.alpha(if (enabled) 1f else 0.45f),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    val modes = CaptureMode.entries
+    val itemWidth = 64.dp
+    val gap = 2.dp
+    val selectedIndex = modes.indexOf(mode).coerceAtLeast(0)
+    // 选中底板在模式间平滑滑动，点击切换时只移动胶囊与文字颜色，避免整行重排
+    val indicatorOffset by animateDpAsState(
+        targetValue = (itemWidth + gap) * selectedIndex.toFloat(),
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 380f),
+        label = "modeIndicator",
+    )
+    Box(
+        modifier = modifier
+            .alpha(if (enabled) 1f else 0.45f)
+            .clip(CameraShapes.Pill)
+            .background(Color(0x59000000))
+            .border(1.dp, Color.White.copy(alpha = 0.12f), CameraShapes.Pill)
+            .padding(3.dp),
     ) {
-        CaptureMode.entries.forEach { item ->
-            val selected = item == mode
-            val interaction = remember(item) { MutableInteractionSource() }
-            val textColor by animateColorAsState(
-                targetValue = if (selected) palette.accent else Color.White.copy(alpha = 0.8f),
-                animationSpec = CameraMotion.mediumTween(),
-                label = "modeText",
-            )
-            val dotScale by animateFloatAsState(
-                targetValue = if (selected) 1f else 0.4f,
-                animationSpec = CameraMotion.BounceSpring,
-                label = "modeDotScale",
-            )
-            val dotAlpha by animateFloatAsState(
-                targetValue = if (selected) 1f else 0f,
-                animationSpec = CameraMotion.fastTween(),
-                label = "modeDotAlpha",
-            )
-            Column(
-                modifier = Modifier
-                    .pressBounce(interaction, pressedScale = 0.94f, enabled = enabled)
-                    .clip(CameraShapes.Pill)
-                    .clickable(
-                        interactionSource = interaction,
-                        indication = ripple(color = Color.White.copy(alpha = 0.16f)),
-                        enabled = enabled,
-                        role = Role.Tab,
-                        onClick = {
-                            if (!selected) {
-                                haptics.select()
-                                onSelect(item)
-                            }
-                        },
-                    )
-                    .semantics { this.selected = selected }
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    text = item.label,
-                    style = if (selected) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                    color = textColor,
+        Box(
+            modifier = Modifier
+                .offset(x = indicatorOffset)
+                .width(itemWidth)
+                .height(36.dp)
+                .clip(CameraShapes.Pill)
+                .background(palette.accent),
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            modes.forEachIndexed { index, item ->
+                val selected = index == selectedIndex
+                val interaction = remember(item) { MutableInteractionSource() }
+                val textColor by animateColorAsState(
+                    targetValue = if (selected) palette.onAccent else Color.White.copy(alpha = 0.82f),
+                    animationSpec = CameraMotion.mediumTween(),
+                    label = "modeText",
                 )
-                Spacer(Modifier.height(4.dp))
                 Box(
                     modifier = Modifier
-                        .size(5.dp)
-                        .alpha(dotAlpha)
-                        .graphicsLayer {
-                            scaleX = dotScale
-                            scaleY = dotScale
-                        }
-                        .background(palette.accent, CircleShape),
-                )
+                        .width(itemWidth)
+                        .height(36.dp)
+                        .pressBounce(interaction, pressedScale = 0.94f, enabled = enabled)
+                        .clip(CameraShapes.Pill)
+                        .clickable(
+                            interactionSource = interaction,
+                            indication = ripple(color = Color.White.copy(alpha = 0.16f)),
+                            enabled = enabled,
+                            role = Role.Tab,
+                            onClick = {
+                                if (!selected) {
+                                    haptics.select()
+                                    onSelect(item)
+                                }
+                            },
+                        )
+                        .semantics { this.selected = selected },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = item.label,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        color = textColor,
+                    )
+                }
             }
         }
     }
