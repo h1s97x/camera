@@ -4,6 +4,19 @@ All notable changes to Camera will be documented in this file.
 
 The format is based on Keep a Changelog.
 
+## [Unreleased]
+
+### Added
+
+- 音量键快门：新增 `VolumeKeyPolicy`，取景页空闲且快门可用时音量加 / 减键等同按一次快门（长按重复忽略；预览 / 设置面板打开、无相机权限或快门不可用时交还系统调节音量）；`MainActivity` 配套消费抬起事件避免弹出系统音量条，退后台复位。补充 `VolumeKeyPolicyTest`。
+- 视频预览音量调节：新增 `VideoVolumePolicy`（0–100% 音量、静音切换记住并恢复最近可听音量、拖到 0 自动静音、调大自动解除、忽略非有限值并夹取范围）；视频预览控制条改为两行，新增静音键旁的音量滑块与百分比，进度与音量滑块补充无障碍描述。补充 `VideoVolumePolicyTest`。
+- 视频预览逐帧步进：新增 `FrameStepPolicy`（按采集帧率计算每帧时长，缺失时按总帧数 / 时长估算，非法值回退 30fps 约 33ms；步进夹取在 0 到总时长）与 `VideoFrameRateReader`；预览进度行新增上一帧 / 下一帧按钮，点击先暂停再以 `SEEK_CLOSEST` 步进并同步进度；新增 `CameraIcons.ChevronLeft`。补充 `FrameStepPolicyTest`。
+
+### Changed
+
+- 单测补齐至 253 个（29 个测试文件，0 失败）：新增上述 3 个策略测试文件。
+- `README.md`、`TODO.md` 与 `docs/DEVICE_ACCEPTANCE.md` 同步音量键快门、视频预览音量与逐帧说明及第三轮真机验收项。
+
 ## [0.0.3] - 2026-12-31
 
 ### 变更
