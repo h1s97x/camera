@@ -8,6 +8,9 @@ The format is based on Keep a Changelog.
 
 ### Added
 
+- 倒计时拍照新增 5 秒档位：`COUNTDOWN_OPTIONS` 扩展为 0 / 3 / 5 / 10 秒，设置面板「倒计时拍照」分段新增「5 秒」，`SettingsCodec` 仅接受已知档位并容错回退；补充 5 秒倒计时精确在 5,000 ms 后触发拍照的 ViewModel 单测。
+- 连拍模式：新增 `BurstPolicy`（固定连拍 5 张、仅拍照模式空闲且相机就绪时可启动、进度文案「连拍 n/5」）；设置面板新增「连拍模式」开关（持久化字段 `burst=`），开启后按快门连续拍摄 5 张；长按快门按钮（`combinedClickable`，仅拍照模式生效）无需开启开关也可直接连拍 5 张；`CameraViewModel` 在保存回调中逐张驱动下一拍，取景下方显示「连拍 n/5」进度胶囊，快门文案新增「正在连拍」，全部完成后提示「已连拍 5 张照片」，中途失败提示「…，已保存 n 张」并清理进度；连拍可与倒计时 / 前置屏幕补光衔接（补光与倒计时结束后再开始连拍，取消倒计时同时清除待触发连拍）；`CameraXController` 在拍照处理中将延迟重绑推迟到整组连拍结束；新增 `BurstPolicyTest`（3 个单测）以及编解码 / UiState / ViewModel（5 个）单测。
+- 构图辅助水平仪：新增 `LevelPolicy`（加速度计三轴换算倾斜角、无效读数返回 null 静默降级、显示角度夹取 ±30°、±1.5° 判定已水平与无障碍文案）与取景页 `LevelIndicator`（开启后通过 `SensorManager` 订阅 `TYPE_ACCELEROMETER`，取景中央绘制固定底线与随设备倾斜旋转的水平参考线，已水平时高亮主题色，释放页面或关闭开关时注销监听；设备无重力传感器或注册失败时静默不显示）；`CameraSettings` 新增 `levelEnabled`（`SettingsCodec` 增加 `lv=` 字段，旧配置缺省关闭），设置面板「辅助功能」新增「水平仪」开关并持久化；原有九宫格网格线开关保持不变，两者均在设置中独立开关并持久化；新增 `LevelPolicyTest`（5 个单测）以及编解码 / ViewModel 单测；单测总数 183 → 200。
 - 拍照画幅比例切换：新增 `PhotoAspectRatio`（4:3 / 1:1 / 16:9，竖屏成片对应 3:4 / 1:1 / 9:16，默认 4:3），取景页顶部新增画幅快捷按钮（仅拍照模式空闲时循环切换）并在设置面板加入「照片画幅比例」分段选择；预览容器、快门区布局与 CameraX `ViewPort` 随画幅切换（视频固定 9:16），取景与成片共享同一裁剪区域；`CameraSettings` 新增 `photoAspectRatio`（`SettingsCodec` 增加 `ar=` 字段并容错回退默认）；新增 `PhotoAspectRatioTest`（3 个单测）以及编解码 / UiState / ViewModel 单测。
 - 照片分辨率档位：新增 `PhotoResolution`（标准长边 ≤1920px / 高清 ≤4096px / 原图），`PhotoSaver` 在旋转摆正后按长边等比降采样再叠加水印与压缩，`CameraSettings` 新增 `photoResolution`（`SettingsCodec` 增加 `pr=` 字段，旧配置缺省回退原图）；设置面板新增「照片分辨率」分段选择并显示档位说明；新增 `PhotoResolutionTest`（3 个单测）以及编解码 / ViewModel 单测。
 - 视频码率档位：新增 `VideoBitrate`（自动 / 标准 / 高，标准目标 8 / 16 / 48 Mbps、高目标 10 / 20 / 60 Mbps 按分辨率），通过 `Recorder.Builder.setTargetVideoEncodingBitRate` 设置目标码率（设备拒绝时忽略并沿用自动码率）；`RecordingStoragePolicy` 的开录空间门槛与剩余可录时间估算支持码率参数（高码率 ×1.25：125 / 250 / 500 MB 门槛与对应码率估算），空间不足提示附带码率档位；`CameraSettings` 新增 `videoBitrate`（`SettingsCodec` 增加 `vb=` 字段，旧配置缺省回退自动）与 `videoQuality` 设置写入持久化；设置面板「视频画质」更名为「视频分辨率」并新增「视频码率」分段选择；新增 `CameraQualityTest` 码率用例与 `RecordingStoragePolicyTest` / ViewModel / 编解码单测。
@@ -27,7 +30,7 @@ The format is based on Keep a Changelog.
 - 水印位置可选：设置面板水印开启后新增「左下 / 右下 / 左上 / 右上」四角分段选择，`CameraSettings` 新增 `watermarkPosition`（`SettingsCodec` 增加 `wp=` 字段，旧配置缺省回退左下角），`WatermarkGeometry` 计算四角布局并供 `WatermarkPainter` 使用；新增 `WatermarkPositionTest`（5 个单测）与编解码 / ViewModel 单测。
 - 照片预览缩放：照片全屏预览支持双指缩放（1x–4x）、放大后拖动查看、双击在 1x 与 2.5x 间切换；双击改为以点击位置为中心放大到 2.5x（点击点保持原位，靠边自动夹取平移范围），再次双击还原 1x；`PhotoZoomPolicy.toggle` 新增点击坐标与视图尺寸参数，新增 4 个边界单测。
 - 领域枚举契约单测：新增 `CameraModeTest` / `CameraQualityTest`（7 个单测）覆盖镜头切换、闪光灯三档循环与录像补光开关、模式文案、照片 / 视频画质标签与存储门槛递增。
-- 单测补齐：`SettingsCodec` / `LastCaptureCodec` / `RecordingTimer` / `ZoomPolicy` / `PermissionPolicy` / `RecordingStoragePolicy` / `WatermarkFormatter` / `ShutterPolicy` / `PhotoNaming` / `LaunchAction` 与 `CameraViewModel` 补充边界与异常场景测试，单测总数 74 → 182。
+- 单测补齐：`SettingsCodec` / `LastCaptureCodec` / `RecordingTimer` / `ZoomPolicy` / `PermissionPolicy` / `RecordingStoragePolicy` / `WatermarkFormatter` / `ShutterPolicy` / `PhotoNaming` / `LaunchAction` 与 `CameraViewModel` 补充边界与异常场景测试，单测总数 74 → 200。
 
 ### Fixed
 
