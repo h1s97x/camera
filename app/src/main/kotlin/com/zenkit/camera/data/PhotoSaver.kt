@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import com.zenkit.camera.domain.LastCapture
+import com.zenkit.camera.domain.PhotoDecodePolicy
 import com.zenkit.camera.domain.PhotoNaming
 import com.zenkit.camera.domain.PhotoQuality
 import com.zenkit.camera.domain.PhotoResolution
@@ -28,13 +29,19 @@ class PhotoSaver(
         watermarkPosition: WatermarkPosition = WatermarkPosition.BOTTOM_LEFT,
         resolution: PhotoResolution = PhotoResolution.ORIGINAL,
     ): LastCapture {
+        // 第一遍只读尺寸，按分辨率档位计算解码采样倍率，避免高像素照片先整张解码再缩放
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(jpegBytes, 0, jpegBytes.size, bounds)
+        val sampleSize = PhotoDecodePolicy.sampleSize(bounds.outWidth, bounds.outHeight, resolution.maxLongEdge)
         val decoded = BitmapFactory.decodeByteArray(
             jpegBytes,
             0,
             jpegBytes.size,
             BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
                 inPreferredConfig = Bitmap.Config.ARGB_8888
-                inMutable = true
+                // 仅开启水印时才需要可写位图；未开启时由缩放 / 旋转生成新位图，必要时由 WatermarkPainter 自行复制
+                inMutable = watermarkEnabled
             },
         ) ?: throw IOException("照片解码失败")
 
