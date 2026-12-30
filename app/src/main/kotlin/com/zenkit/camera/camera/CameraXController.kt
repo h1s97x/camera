@@ -277,7 +277,7 @@ class CameraXController(
                                     }.onFailure { error ->
                                         listener?.onPhotoFailed("照片保存失败：${error.message ?: "未知错误"}")
                                     }
-                                    if (pendingRebind) {
+                                    if (pendingRebind && !photoInFlight) {
                                         pendingRebind = false
                                         cameraProvider?.let { provider ->
                                             if (recording == null && lifecycleOwner != null && previewView != null) {

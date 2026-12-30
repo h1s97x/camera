@@ -184,6 +184,7 @@ private fun CameraContent(
                 onVideoQuality = viewModel::setVideoQuality,
                 onVideoBitrate = viewModel::setVideoBitrate,
                 onCountdown = viewModel::setCountdownSeconds,
+                onBurst = viewModel::setBurstEnabled,
                 onWatermark = viewModel::setWatermarkEnabled,
                 onWatermarkTitle = viewModel::setWatermarkTitle,
                 onWatermarkPosition = viewModel::setWatermarkPosition,

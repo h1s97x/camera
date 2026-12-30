@@ -190,6 +190,23 @@ class CameraUiStateTest {
     }
 
     @Test
+    fun burstProgressAndShutterLabel() {
+        val idle = CameraUiState()
+        assertFalse(idle.isBursting)
+        assertNull(idle.burstProgressText)
+
+        val bursting = CameraUiState(burstTotal = 5, burstCompleted = 2, photoBusy = true)
+        assertTrue(bursting.isBursting)
+        assertEquals("连拍 3/5", bursting.burstProgressText)
+        assertEquals("正在连拍", bursting.shutterLabel)
+
+        val done = bursting.copy(burstCompleted = 5)
+        assertFalse(done.isBursting)
+        assertNull(done.burstProgressText)
+        assertEquals("正在处理照片", done.shutterLabel)
+    }
+
+    @Test
     fun zoomDerivedValuesUsePolicy() {
         val state = CameraUiState(
             lens = com.zenkit.camera.domain.CameraLens.BACK,

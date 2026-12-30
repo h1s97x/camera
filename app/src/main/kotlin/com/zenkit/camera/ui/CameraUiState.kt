@@ -1,5 +1,6 @@
 package com.zenkit.camera.ui
 
+import com.zenkit.camera.domain.BurstPolicy
 import com.zenkit.camera.domain.CameraLens
 import com.zenkit.camera.domain.CameraSettings
 import com.zenkit.camera.domain.CaptureMode
@@ -27,6 +28,10 @@ data class CameraUiState(
     /** 前置屏幕补光是否正在点亮（亮屏期间快门不可重复触发）。 */
     val screenFlashActive: Boolean = false,
     val photoBusy: Boolean = false,
+    /** 连拍总张数；未在连拍时为 0。 */
+    val burstTotal: Int = 0,
+    /** 连拍已保存张数。 */
+    val burstCompleted: Int = 0,
     val zoomRatio: Float = 1f,
     val minZoomRatio: Float = 1f,
     val maxZoomRatio: Float = 1f,
@@ -57,6 +62,7 @@ data class CameraUiState(
         get() = when {
             screenFlashActive -> "正在补光"
             isCountingDown -> "取消倒计时"
+            isBursting -> "正在连拍"
             photoBusy -> "正在处理照片"
             else -> when (shutterAction) {
                 ShutterAction.TAKE_PHOTO -> "拍照"
@@ -111,6 +117,14 @@ data class CameraUiState(
 
     val isCountingDown: Boolean
         get() = countdownSecondsLeft > 0
+
+    /** 正在连续拍摄多张照片（至少还有一张未完成）。 */
+    val isBursting: Boolean
+        get() = burstTotal > 1 && burstCompleted < burstTotal
+
+    /** 连拍进度文案，如「连拍 2/5」；未在连拍时为 null。 */
+    val burstProgressText: String?
+        get() = if (isBursting) BurstPolicy.progressText(burstTotal, burstCompleted) else null
 
     /** 正在录像或暂停时锁定镜头切换 / 模式切换 / 设置入口。 */
     val controlsLocked: Boolean

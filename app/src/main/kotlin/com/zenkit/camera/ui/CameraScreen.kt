@@ -18,10 +18,12 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -334,6 +336,31 @@ private fun CameraScreenContent(
                 }
             }
             AnimatedVisibility(
+                visible = state.isBursting,
+                enter = fadeIn(CameraMotion.fastTween()) +
+                    scaleIn(initialScale = 0.9f, animationSpec = CameraMotion.fastTween()),
+                exit = fadeOut(CameraMotion.fastTween()) +
+                    scaleOut(targetScale = 0.9f, animationSpec = CameraMotion.fastTween()),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 22.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(CameraShapes.Pill)
+                        .background(Color(0x99000000))
+                        .border(1.dp, Color.White.copy(alpha = 0.12f), CameraShapes.Pill)
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                ) {
+                    Text(
+                        text = state.burstProgressText.orEmpty(),
+                        style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White,
+                    )
+                }
+            }
+            AnimatedVisibility(
                 visible = !state.cameraReady && state.cameraError == null,
                 enter = fadeIn(
                     tween(durationMillis = 240, delayMillis = 120, easing = CameraMotion.StandardEasing),
@@ -491,6 +518,7 @@ private fun CameraScreenContent(
                     ShutterButton(
                         state = state,
                         onClick = { viewModel.onShutterClick(audioGranted) },
+                        onLongClick = viewModel::onShutterLongPress,
                         modifier = Modifier.align(Alignment.Center),
                     )
                     if (state.hasFrontCamera && state.hasBackCamera) {
@@ -970,10 +998,12 @@ private fun ThumbnailButton(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ShutterButton(
     state: CameraUiState,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalCameraPalette.current
@@ -1022,12 +1052,19 @@ private fun ShutterButton(
             .pressBounce(interaction, pressedScale = 0.9f, enabled = enabled)
             .clip(CircleShape)
             .semantics { contentDescription = state.shutterLabel }
-            .clickable(
+            .combinedClickable(
                 interactionSource = interaction,
                 indication = ripple(color = Color.White.copy(alpha = 0.2f), radius = 39.dp),
                 enabled = enabled,
                 onClickLabel = onClickLabel,
+                onLongClickLabel = "连拍",
                 role = Role.Button,
+                onLongClick = {
+                    if (isPhoto) {
+                        haptics.tick()
+                        onLongClick()
+                    }
+                },
                 onClick = {
                     if (action == ShutterAction.STOP_VIDEO) haptics.confirm() else haptics.tick()
                     onClick()

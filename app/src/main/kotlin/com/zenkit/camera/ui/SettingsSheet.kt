@@ -39,6 +39,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.zenkit.camera.domain.BurstPolicy
 import com.zenkit.camera.domain.COUNTDOWN_OPTIONS
 import com.zenkit.camera.domain.CameraSettings
 import com.zenkit.camera.domain.PhotoAspectRatio
@@ -73,6 +74,7 @@ fun SettingsSheet(
     onVideoQuality: (VideoQuality) -> Unit,
     onVideoBitrate: (VideoBitrate) -> Unit,
     onCountdown: (Int) -> Unit,
+    onBurst: (Boolean) -> Unit,
     onWatermark: (Boolean) -> Unit,
     onWatermarkTitle: (String) -> Unit,
     onWatermarkPosition: (WatermarkPosition) -> Unit,
@@ -378,6 +380,13 @@ fun SettingsSheet(
                             subtitle = "九宫格辅助构图，仅在取景时显示",
                             checked = settings.gridEnabled,
                             onCheckedChange = onGrid,
+                        )
+                        CameraHairline()
+                        CameraToggleRow(
+                            title = "连拍模式",
+                            subtitle = "按下快门连续拍摄 ${BurstPolicy.SHOT_COUNT} 张；长按快门也可连拍（仅拍照模式）",
+                            checked = settings.burstEnabled,
+                            onCheckedChange = onBurst,
                         )
                     }
                 }

@@ -7,6 +7,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.zenkit.camera.camera.CameraCapabilities
 import com.zenkit.camera.camera.CameraController
 import com.zenkit.camera.domain.COUNTDOWN_OPTIONS
+import com.zenkit.camera.domain.BurstPolicy
 import com.zenkit.camera.domain.CameraPreferences
 import com.zenkit.camera.domain.CameraSettings
 import com.zenkit.camera.domain.CaptureMode
@@ -53,6 +54,8 @@ class CameraViewModel(
     private var timer = RecordingTimer()
     private var countdownEndsAt: Long? = null
     private var screenFlashUntil: Long? = null
+    private var pendingBurst = 0
+    private var burstRemaining = 0
 
     init {
         controller.listener = this
@@ -99,13 +102,15 @@ class CameraViewModel(
                 if (countdownEndsAt != null) {
                     cancelCountdown()
                 } else {
-                    val seconds = _state.value.settings.countdownSeconds
+                    val settings = _state.value.settings
+                    pendingBurst = if (settings.burstEnabled) BurstPolicy.SHOT_COUNT else 0
+                    val seconds = settings.countdownSeconds
                     if (seconds > 0) {
                         startCountdown(seconds)
                     } else if (usesScreenFlash()) {
                         startScreenFlash()
                     } else {
-                        controller.takePhoto()
+                        dispatchPhoto()
                     }
                 }
             }
@@ -123,6 +128,23 @@ class CameraViewModel(
             ShutterAction.STOP_VIDEO -> stopRecording()
             ShutterAction.NONE -> Unit
         }
+    }
+
+    /** 长按快门：拍照模式空闲时立即连拍多张（不受倒计时与连拍开关影响）；其他状态忽略。 */
+    fun onShutterLongPress() {
+        val current = _state.value
+        if (!BurstPolicy.canStartBurst(
+                mode = current.mode,
+                recording = current.recording,
+                photoBusy = current.photoBusy,
+                countingDown = current.isCountingDown || current.screenFlashActive,
+                cameraReady = current.cameraReady,
+            )
+        ) {
+            return
+        }
+        if (countdownEndsAt != null || screenFlashUntil != null) return
+        startBurst(BurstPolicy.SHOT_COUNT)
     }
 
     /** 结束当前录像并保存（录制中或暂停中均可）；空闲时忽略，避免退出确认等入口误触发。 */
@@ -164,7 +186,7 @@ class CameraViewModel(
             if (remaining <= 0L) {
                 countdownEndsAt = null
                 _state.update { it.copy(countdownSecondsLeft = 0) }
-                if (usesScreenFlash()) startScreenFlash() else controller.takePhoto()
+                if (usesScreenFlash()) startScreenFlash() else dispatchPhoto()
             } else {
                 val left = ((remaining + 999L) / 1000L).toInt()
                 if (left != _state.value.countdownSecondsLeft) {
@@ -176,7 +198,7 @@ class CameraViewModel(
         if (flashUntil != null && elapsedClock() >= flashUntil) {
             screenFlashUntil = null
             _state.update { it.copy(screenFlashActive = false) }
-            controller.takePhoto()
+            dispatchPhoto()
         }
         val current = _state.value
         if (current.recording == RecordingStatus.IDLE) return
@@ -240,6 +262,8 @@ class CameraViewModel(
         updateSettings { it.copy(countdownSeconds = seconds) }
     }
 
+    fun setBurstEnabled(enabled: Boolean) = updateSettings { it.copy(burstEnabled = enabled) }
+
     fun openPreview() {
         if (!_state.value.canOpenPreview) return
         cancelCountdown()
@@ -285,18 +309,51 @@ class CameraViewModel(
     }
 
     override fun onPhotoBusyChanged(busy: Boolean) {
+        // 连拍过程中单张完成会短暂触发 busy=false，保持忙碌直到整组连拍结束
+        if (!busy && burstRemaining > 0) return
         _state.update { it.copy(photoBusy = busy) }
     }
 
     override fun onPhotoSaved(capture: LastCapture) {
         preferences.saveLastCapture(capture)
-        _state.update {
-            it.copy(photoBusy = false, lastCapture = capture, message = "照片已保存到系统相册")
+        val total = _state.value.burstTotal
+        if (burstRemaining > 0) {
+            burstRemaining -= 1
+            val completed = total - burstRemaining
+            if (burstRemaining > 0) {
+                _state.update { it.copy(photoBusy = true, burstCompleted = completed, lastCapture = capture) }
+                controller.takePhoto()
+            } else {
+                _state.update {
+                    it.copy(
+                        photoBusy = false,
+                        burstTotal = 0,
+                        burstCompleted = 0,
+                        lastCapture = capture,
+                        message = "已连拍 $total 张照片",
+                    )
+                }
+            }
+        } else {
+            _state.update {
+                it.copy(photoBusy = false, lastCapture = capture, message = "照片已保存到系统相册")
+            }
         }
     }
 
     override fun onPhotoFailed(message: String) {
-        _state.update { it.copy(photoBusy = false, message = message) }
+        val total = _state.value.burstTotal
+        val completed = _state.value.burstCompleted
+        burstRemaining = 0
+        val suffix = if (total > 0 && completed > 0) "，已保存 $completed 张" else ""
+        _state.update {
+            it.copy(
+                photoBusy = false,
+                burstTotal = 0,
+                burstCompleted = 0,
+                message = "$message$suffix",
+            )
+        }
     }
 
     override fun onVideoStarted() {
@@ -361,6 +418,23 @@ class CameraViewModel(
         _state.update { it.copy(countdownSecondsLeft = seconds) }
     }
 
+    /** 倒计时或屏幕补光完成后按快门语义触发单拍或连拍。 */
+    private fun dispatchPhoto() {
+        val count = pendingBurst
+        pendingBurst = 0
+        if (count > 0) startBurst(count) else controller.takePhoto()
+    }
+
+    private fun startBurst(count: Int) {
+        if (count <= 1) {
+            controller.takePhoto()
+            return
+        }
+        burstRemaining = count
+        _state.update { it.copy(burstTotal = count, burstCompleted = 0) }
+        controller.takePhoto()
+    }
+
     private fun usesScreenFlash(): Boolean {
         val current = _state.value
         return ScreenFlashPolicy.shouldFlash(current.lens, current.flashMode, current.mode)
@@ -373,9 +447,10 @@ class CameraViewModel(
 
     /** 取消进行中的倒计时或前置屏幕补光（切换模式 / 镜头、打开设置或预览、退到后台、相机不可用时调用）。 */
     fun cancelCountdown() {
-        if (countdownEndsAt == null && screenFlashUntil == null) return
+        if (countdownEndsAt == null && screenFlashUntil == null && pendingBurst == 0) return
         countdownEndsAt = null
         screenFlashUntil = null
+        pendingBurst = 0
         _state.update { it.copy(countdownSecondsLeft = 0, screenFlashActive = false) }
     }
 

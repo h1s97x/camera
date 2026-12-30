@@ -850,6 +850,142 @@ class CameraViewModelTest {
     }
 
     @Test
+    fun burstEnabledTapTakesFivePhotosSequentially() {
+        val burstPrefs = FakePreferences(settings = CameraSettings(burstEnabled = true))
+        val vm = CameraViewModel(controller, burstPrefs) { now }
+        bindFullCamera(controller)
+        controller.calls.clear()
+
+        vm.onShutterClick(audioEnabled = true)
+        assertEquals(listOf("takePhoto"), controller.calls)
+        assertEquals(5, vm.state.value.burstTotal)
+        assertEquals(0, vm.state.value.burstCompleted)
+        assertTrue(vm.state.value.isBursting)
+        controller.listener!!.onPhotoBusyChanged(true)
+
+        for (saved in 1..4) {
+            controller.listener!!.onPhotoBusyChanged(false)
+            controller.listener!!.onPhotoSaved(PHOTO_CAPTURE)
+            assertEquals(saved, vm.state.value.burstCompleted)
+            assertTrue(vm.state.value.photoBusy)
+            assertTrue(vm.state.value.isBursting)
+            assertEquals("连拍 ${saved + 1}/5", vm.state.value.burstProgressText)
+            assertEquals(saved + 1, controller.calls.count { it == "takePhoto" })
+            assertNull(vm.state.value.message)
+        }
+
+        controller.listener!!.onPhotoBusyChanged(false)
+        controller.listener!!.onPhotoSaved(PHOTO_CAPTURE)
+        val state = vm.state.value
+        assertFalse(state.photoBusy)
+        assertFalse(state.isBursting)
+        assertEquals(0, state.burstTotal)
+        assertEquals(0, state.burstCompleted)
+        assertNull(state.burstProgressText)
+        assertEquals("已连拍 5 张照片", state.message)
+        assertEquals(5, controller.calls.count { it == "takePhoto" })
+        assertEquals(5, burstPrefs.captureSaves)
+    }
+
+    @Test
+    fun longPressStartsBurstAndIgnoresInvalidStates() {
+        bindFullCamera(controller)
+        controller.calls.clear()
+
+        // 连拍开关关闭时长按快门仍会连拍
+        viewModel.onShutterLongPress()
+        assertFalse(viewModel.state.value.settings.burstEnabled)
+        assertEquals(listOf("takePhoto"), controller.calls)
+        assertEquals(5, viewModel.state.value.burstTotal)
+        assertTrue(viewModel.state.value.isBursting)
+
+        // 连拍进行中再次长按忽略
+        controller.listener!!.onPhotoBusyChanged(true)
+        viewModel.onShutterLongPress()
+        assertEquals(1, controller.calls.count { it == "takePhoto" })
+
+        // 录像模式长按忽略
+        val videoController = FakeController()
+        val videoVm = CameraViewModel(videoController, FakePreferences()) { now }
+        bindFullCamera(videoController)
+        videoVm.selectMode(CaptureMode.VIDEO)
+        videoController.calls.clear()
+        videoVm.onShutterLongPress()
+        assertTrue(videoController.calls.isEmpty())
+        assertFalse(videoVm.state.value.isBursting)
+
+        // 相机关闭 / 倒计时中长按忽略
+        val idleVm = CameraViewModel(FakeController(), FakePreferences()) { now }
+        idleVm.onShutterLongPress()
+        assertFalse(idleVm.state.value.isBursting)
+    }
+
+    @Test
+    fun burstFailureReportsAlreadySavedCountAndClearsProgress() {
+        val burstPrefs = FakePreferences(settings = CameraSettings(burstEnabled = true))
+        val vm = CameraViewModel(controller, burstPrefs) { now }
+        bindFullCamera(controller)
+        controller.calls.clear()
+
+        vm.onShutterClick(audioEnabled = true)
+        controller.listener!!.onPhotoBusyChanged(true)
+        controller.listener!!.onPhotoBusyChanged(false)
+        controller.listener!!.onPhotoSaved(PHOTO_CAPTURE)
+        assertEquals(1, vm.state.value.burstCompleted)
+
+        controller.listener!!.onPhotoBusyChanged(false)
+        controller.listener!!.onPhotoFailed("照片保存失败：存储空间不足")
+        val state = vm.state.value
+        assertFalse(state.photoBusy)
+        assertFalse(state.isBursting)
+        assertEquals(0, state.burstTotal)
+        assertEquals(0, state.burstCompleted)
+        assertEquals("照片保存失败：存储空间不足，已保存 1 张", state.message)
+    }
+
+    @Test
+    fun burstTogglePersistsAndForwardsWithNoopGuard() {
+        val saves = preferences.settingsSaves
+        viewModel.setBurstEnabled(true)
+        assertTrue(viewModel.state.value.settings.burstEnabled)
+        assertTrue(preferences.settings.burstEnabled)
+        assertEquals(true, controller.receivedSettings?.burstEnabled)
+        assertEquals(saves + 1, preferences.settingsSaves)
+
+        viewModel.setBurstEnabled(true)
+        assertEquals(saves + 1, preferences.settingsSaves)
+    }
+
+    @Test
+    fun burstWithCountdownStartsAfterCountdownCompletes() {
+        val burstPrefs = FakePreferences(
+            settings = CameraSettings(countdownSeconds = 3, burstEnabled = true),
+        )
+        val vm = CameraViewModel(controller, burstPrefs) { now }
+        bindFullCamera(controller)
+        controller.calls.clear()
+
+        vm.onShutterClick(audioEnabled = true)
+        assertTrue(vm.state.value.isCountingDown)
+        assertTrue(controller.calls.isEmpty())
+
+        // 倒计时中取消不应在之后触发连拍
+        vm.onShutterClick(audioEnabled = true)
+        assertFalse(vm.state.value.isCountingDown)
+        now += 10_000L
+        vm.tick()
+        assertTrue(controller.calls.isEmpty())
+
+        now = 20_000L
+        vm.onShutterClick(audioEnabled = true)
+        now += 3_000L
+        vm.tick()
+        assertFalse(vm.state.value.isCountingDown)
+        assertEquals(listOf("takePhoto"), controller.calls)
+        assertEquals(5, vm.state.value.burstTotal)
+    }
+
+    @Test
     fun countdownCancelledBySettingsPreviewAndCameraUnavailable() {
         val prefs = FakePreferences(settings = CameraSettings(countdownSeconds = 3), lastCapture = PHOTO_CAPTURE)
         val vm = CameraViewModel(controller, prefs) { now }
