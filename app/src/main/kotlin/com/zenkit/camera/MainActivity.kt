@@ -40,6 +40,7 @@ class MainActivity : ComponentActivity() {
                 viewModel = viewModel,
                 previewLoader = previewLoader,
                 preferences = container.cameraStore,
+                deleteCapture = container.mediaOutputStore::deleteCapture,
             )
         }
     }

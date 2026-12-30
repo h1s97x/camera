@@ -10,6 +10,7 @@ import com.zenkit.camera.domain.BurstPolicy
 import com.zenkit.camera.domain.COUNTDOWN_OPTIONS
 import com.zenkit.camera.domain.CameraPreferences
 import com.zenkit.camera.domain.CameraSettings
+import com.zenkit.camera.domain.CaptureActionPolicy
 import com.zenkit.camera.domain.CaptureMode
 import com.zenkit.camera.domain.ExposurePolicy
 import com.zenkit.camera.domain.FlashMode
@@ -292,6 +293,34 @@ class CameraViewModel(
 
     fun closePreview() {
         _state.update { it.copy(previewVisible = false) }
+    }
+
+    /** 拍后删除成功：仅当删除的仍是当前最近一次拍摄时清空状态与持久化记录，避免误清刚拍的新素材。 */
+    fun onCaptureDeleted(capture: LastCapture) {
+        val current = _state.value
+        if (current.lastCapture?.uri != capture.uri) {
+            _state.update { it.copy(previewVisible = false) }
+            return
+        }
+        preferences.clearLastCapture()
+        _state.update {
+            it.copy(
+                lastCapture = null,
+                previewVisible = false,
+                message = CaptureActionPolicy.deletedMessage(capture.kind),
+            )
+        }
+    }
+
+    /** 拍后删除失败：保留预览与最近拍摄记录，提示原因以便重试。 */
+    fun onCaptureDeleteFailed(capture: LastCapture, detail: String?) {
+        if (_state.value.lastCapture?.uri != capture.uri) return
+        postMessage(CaptureActionPolicy.deleteFailedMessage(detail))
+    }
+
+    /** 设备上没有可接收分享的应用时提示。 */
+    fun onShareUnavailable() {
+        postMessage(CaptureActionPolicy.SHARE_UNAVAILABLE_MESSAGE)
     }
 
     fun consumeMessage() {

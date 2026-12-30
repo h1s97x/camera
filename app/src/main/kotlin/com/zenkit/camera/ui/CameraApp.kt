@@ -1,5 +1,6 @@
 package com.zenkit.camera.ui
 
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -31,6 +32,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,10 +45,15 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.zenkit.camera.data.MediaPreviewLoader
 import com.zenkit.camera.domain.CameraPreferences
+import com.zenkit.camera.domain.CaptureActionPolicy
+import com.zenkit.camera.domain.LastCapture
 import com.zenkit.camera.domain.PermissionPolicy
 import com.zenkit.camera.ui.theme.CameraMotion
 import com.zenkit.camera.ui.theme.CameraTheme
 import com.zenkit.camera.ui.theme.LocalCameraPalette
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import android.graphics.Color as AndroidColor
 
 /** 应用根界面：主题 + 权限闸门 + 取景页 + 最近拍摄预览 + 设置面板 + Snackbar 提示。 */
@@ -55,12 +62,14 @@ fun CameraApp(
     viewModel: CameraViewModel,
     previewLoader: MediaPreviewLoader,
     preferences: CameraPreferences,
+    deleteCapture: (LastCapture) -> Result<Unit> = { Result.success(Unit) },
 ) {
     CameraTheme {
         CameraContent(
             viewModel = viewModel,
             previewLoader = previewLoader,
             preferences = preferences,
+            deleteCapture = deleteCapture,
         )
     }
 }
@@ -70,6 +79,7 @@ private fun CameraContent(
     viewModel: CameraViewModel,
     previewLoader: MediaPreviewLoader,
     preferences: CameraPreferences,
+    deleteCapture: (LastCapture) -> Result<Unit>,
 ) {
     val palette = LocalCameraPalette.current
     val context = LocalContext.current
@@ -78,6 +88,8 @@ private fun CameraContent(
     val sdkInt = Build.VERSION.SDK_INT
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    var deletingUri by remember { mutableStateOf<String?>(null) }
 
     fun canShowRationale(): Boolean {
         val host = activity ?: return false
@@ -171,6 +183,22 @@ private fun CameraContent(
                     capture = capture,
                     previewLoader = previewLoader,
                     onClose = viewModel::closePreview,
+                    onShare = {
+                        val target = activity ?: context
+                        if (!shareCapture(target, capture)) viewModel.onShareUnavailable()
+                    },
+                    onDelete = {
+                        if (deletingUri == null) {
+                            deletingUri = capture.uri
+                            scope.launch {
+                                val result = withContext(Dispatchers.IO) { deleteCapture(capture) }
+                                deletingUri = null
+                                result.onSuccess { viewModel.onCaptureDeleted(capture) }
+                                    .onFailure { viewModel.onCaptureDeleteFailed(capture, it.message) }
+                            }
+                        }
+                    },
+                    deleting = deletingUri == capture.uri,
                 )
             }
         }
@@ -215,6 +243,20 @@ private fun readGrants(context: Context, sdkInt: Int): Set<String> =
     PermissionPolicy.requested(sdkInt).filter { permission ->
         ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
     }.toSet()
+
+private fun shareCapture(context: Context, capture: LastCapture): Boolean {
+    val uri = Uri.parse(capture.uri)
+    val send = Intent(Intent.ACTION_SEND).apply {
+        type = CaptureActionPolicy.mimeType(capture.kind)
+        putExtra(Intent.EXTRA_STREAM, uri)
+        clipData = ClipData.newRawUri(capture.displayName, uri)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    val chooser = Intent.createChooser(send, CaptureActionPolicy.shareChooserTitle(capture.kind)).apply {
+        if (context !is ComponentActivity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    return runCatching { context.startActivity(chooser) }.isSuccess
+}
 
 private fun openAppSettings(context: Context) {
     val intent = Intent(

@@ -26,6 +26,10 @@ class CameraStore(context: Context) : CameraPreferences {
         prefs.edit().putString(KEY_LAST_CAPTURE, LastCaptureCodec.encode(capture)).apply()
     }
 
+    override fun clearLastCapture() {
+        prefs.edit().remove(KEY_LAST_CAPTURE).apply()
+    }
+
     override fun wasPermissionRequested(): Boolean = prefs.getBoolean(KEY_PERMISSION_REQUESTED, false)
 
     override fun markPermissionRequested() {

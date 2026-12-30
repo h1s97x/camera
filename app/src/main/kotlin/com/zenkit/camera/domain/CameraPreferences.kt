@@ -7,6 +7,9 @@ interface CameraPreferences {
     fun loadLastCapture(): LastCapture?
     fun saveLastCapture(capture: LastCapture)
 
+    /** 清除最近一次拍摄记录（拍后删除成功时调用）。 */
+    fun clearLastCapture() {}
+
     /** 是否曾经发起过权限申请（用于区分首次引导与永久拒绝）。 */
     fun wasPermissionRequested(): Boolean
 

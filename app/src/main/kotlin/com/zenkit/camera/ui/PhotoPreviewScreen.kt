@@ -33,10 +33,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -58,6 +60,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -65,6 +68,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.zenkit.camera.data.MediaPreviewLoader
+import com.zenkit.camera.domain.CaptureActionPolicy
 import com.zenkit.camera.domain.LastCapture
 import com.zenkit.camera.domain.MediaKind
 import com.zenkit.camera.domain.PhotoZoom
@@ -95,16 +99,30 @@ private sealed interface ImageLoadState {
     data object Failed : ImageLoadState
 }
 
-/** 最近一次拍摄的全屏快速预览：照片自适应显示；视频循环播放，支持点按暂停 / 继续、进度拖动、静音与 1x / 1.5x / 2x 倍速切换。固定深色背景。 */
+/**
+ * 最近一次拍摄的全屏快速预览：照片自适应显示；视频循环播放，支持点按暂停 / 继续、进度拖动、静音与 1x / 1.5x / 2x 倍速切换。
+ * 顶部支持分享与删除（删除前二次确认），固定深色背景。
+ */
 @Composable
 fun PhotoPreviewScreen(
     capture: LastCapture,
     previewLoader: MediaPreviewLoader,
     onClose: () -> Unit,
+    onShare: () -> Unit,
+    onDelete: () -> Unit,
     modifier: Modifier = Modifier,
+    deleting: Boolean = false,
 ) {
     CompositionLocalProvider(LocalCameraPalette provides remember { darkCameraPalette() }) {
-        PhotoPreviewContent(capture = capture, previewLoader = previewLoader, onClose = onClose, modifier = modifier)
+        PhotoPreviewContent(
+            capture = capture,
+            previewLoader = previewLoader,
+            onClose = onClose,
+            onShare = onShare,
+            onDelete = onDelete,
+            deleting = deleting,
+            modifier = modifier,
+        )
     }
 }
 
@@ -113,10 +131,15 @@ private fun PhotoPreviewContent(
     capture: LastCapture,
     previewLoader: MediaPreviewLoader,
     onClose: () -> Unit,
+    onShare: () -> Unit,
+    onDelete: () -> Unit,
+    deleting: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalCameraPalette.current
+    val haptics = rememberCameraHaptics()
     BackHandler(onBack = onClose)
+    var confirmDelete by remember(capture.uri) { mutableStateOf(false) }
     var entered by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { entered = true }
 
@@ -170,6 +193,25 @@ private fun PhotoPreviewContent(
                         color = Color.White.copy(alpha = 0.75f),
                     )
                 }
+                CameraCircleButton(
+                    icon = CameraIcons.Share,
+                    contentDescription = "分享",
+                    onClick = onShare,
+                    size = 40.dp,
+                    iconSize = 19.dp,
+                    enabled = !deleting,
+                    background = Color(0x66000000),
+                )
+                Spacer(Modifier.width(6.dp))
+                CameraCircleButton(
+                    icon = CameraIcons.Trash,
+                    contentDescription = "删除",
+                    onClick = { confirmDelete = true },
+                    size = 40.dp,
+                    iconSize = 19.dp,
+                    enabled = !deleting,
+                    background = Color(0x66000000),
+                )
             }
         }
 
@@ -198,11 +240,57 @@ private fun PhotoPreviewContent(
                 )
                 Spacer(Modifier.width(7.dp))
                 Text(
-                    text = "已保存到 DCIM/Camera · 系统相册可直接查看",
+                    text = if (deleting) "正在从系统相册删除…" else "已保存到 DCIM/Camera · 系统相册可直接查看",
                     style = MaterialTheme.typography.bodySmall,
                     color = Color.White.copy(alpha = 0.88f),
                 )
             }
+        }
+
+        if (confirmDelete) {
+            AlertDialog(
+                onDismissRequest = { confirmDelete = false },
+                containerColor = palette.surface,
+                titleContentColor = palette.text,
+                textContentColor = palette.muted,
+                title = {
+                    Text(
+                        text = CaptureActionPolicy.deleteConfirmTitle(capture.kind),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                },
+                text = {
+                    Text(
+                        text = CaptureActionPolicy.DELETE_WARNING,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            haptics.reject()
+                            confirmDelete = false
+                            onDelete()
+                        },
+                    ) {
+                        Text(
+                            text = "删除",
+                            color = palette.danger,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = {
+                            haptics.tick()
+                            confirmDelete = false
+                        },
+                    ) {
+                        Text(text = "取消", color = palette.muted)
+                    }
+                },
+            )
         }
     }
 }

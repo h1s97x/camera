@@ -269,6 +269,41 @@ object CameraIcons {
         }
     }
 
+    /** 分享：从托盘向上箭头。 */
+    val Share: ImageVector by lazy {
+        strokeIcon("Share") {
+            moveTo(12f, 15f)
+            lineTo(12f, 4f)
+            moveTo(8f, 8f)
+            lineTo(12f, 4f)
+            lineTo(16f, 8f)
+            moveTo(6f, 12f)
+            lineTo(6f, 19f)
+            lineTo(18f, 19f)
+            lineTo(18f, 12f)
+        }
+    }
+
+    /** 删除：垃圾桶。 */
+    val Trash: ImageVector by lazy {
+        strokeIcon("Trash") {
+            moveTo(4f, 7f)
+            lineTo(20f, 7f)
+            moveTo(9f, 7f)
+            lineTo(9f, 4.5f)
+            lineTo(15f, 4.5f)
+            lineTo(15f, 7f)
+            moveTo(6.5f, 7f)
+            lineTo(7.4f, 19.5f)
+            lineTo(16.6f, 19.5f)
+            lineTo(17.5f, 7f)
+            moveTo(10f, 10.5f)
+            lineTo(10f, 16.5f)
+            moveTo(14f, 10.5f)
+            lineTo(14f, 16.5f)
+        }
+    }
+
     val Camera: ImageVector by lazy {
         strokeIcon("Camera") {
             moveTo(3.5f, 8.5f)

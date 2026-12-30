@@ -2,6 +2,7 @@ package com.zenkit.camera.data
 
 import android.content.ContentValues
 import android.content.Context
+import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
@@ -68,6 +69,48 @@ class MediaOutputStore(
         return MediaStoreOutputOptions.Builder(resolver, MediaStore.Video.Media.EXTERNAL_CONTENT_URI)
             .setContentValues(values)
             .build()
+    }
+
+    /**
+     * 从系统相册删除最近一次拍摄的媒体；已被移走视为删除成功（幂等）。
+     * 旧系统（Android 9 及以下）在 MediaStore 删除失败时退回按 DATA 列删除真实文件。
+     */
+    fun deleteCapture(capture: LastCapture): Result<Unit> = runCatching {
+        val uri = Uri.parse(capture.uri)
+        when (uri.scheme) {
+            "content" -> deleteContent(uri)
+            "file" -> {
+                val file = uri.path?.let(::File) ?: throw IOException("无效的文件地址")
+                if (file.exists() && !file.delete()) throw IOException("无法删除本地文件")
+            }
+            else -> throw IOException("不支持的媒体地址")
+        }
+    }
+
+    private fun deleteContent(uri: Uri) {
+        val deleted = resolver.delete(uri, null, null)
+        if (deleted > 0) return
+        // 删除 0 行可能是已被移除，也可能是旧系统需要直接删除文件；先确认记录是否仍存在
+        val stillExists = runCatching {
+            resolver.query(uri, arrayOf(MediaStore.MediaColumns._ID), null, null, null)?.use { it.moveToFirst() } ?: false
+        }.getOrDefault(false)
+        if (!stillExists) return
+        if (sdkInt < Build.VERSION_CODES.Q) {
+            deleteLegacyFile(uri)
+        } else {
+            throw IOException("系统相册未允许删除该文件")
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun deleteLegacyFile(uri: Uri) {
+        val path = resolver.query(uri, arrayOf(MediaStore.MediaColumns.DATA), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        }
+        if (!path.isNullOrEmpty()) {
+            val file = File(path)
+            if (file.exists() && !file.delete()) throw IOException("无法删除相册文件")
+        }
     }
 
     private fun saveImageScoped(bytes: ByteArray, displayName: String, takenAtMs: Long): android.net.Uri {

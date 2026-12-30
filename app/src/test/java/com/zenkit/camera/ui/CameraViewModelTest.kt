@@ -99,6 +99,7 @@ private class FakePreferences(
 ) : CameraPreferences {
     var settingsSaves = 0
     var captureSaves = 0
+    var captureClears = 0
     var permissionRequested = false
     var permissionMarks = 0
 
@@ -114,6 +115,11 @@ private class FakePreferences(
     override fun saveLastCapture(capture: LastCapture) {
         lastCapture = capture
         captureSaves++
+    }
+
+    override fun clearLastCapture() {
+        lastCapture = null
+        captureClears++
     }
 
     override fun wasPermissionRequested(): Boolean = permissionRequested
@@ -1375,6 +1381,63 @@ class CameraViewModelTest {
         assertEquals(2, vm.state.value.exposureIndex)
         assertEquals("EV +1.0", vm.state.value.exposureLabel)
         assertEquals(listOf(2), controller.exposureCalls)
+    }
+
+    @Test
+    fun captureDeletedClearsLastCaptureAndClosesPreview() {
+        val prefs = FakePreferences(lastCapture = PHOTO_CAPTURE)
+        val vm = CameraViewModel(controller, prefs) { now }
+        bindFullCamera(controller)
+        vm.openPreview()
+        assertTrue(vm.state.value.previewVisible)
+
+        vm.onCaptureDeleted(PHOTO_CAPTURE)
+        val state = vm.state.value
+        assertNull(state.lastCapture)
+        assertFalse(state.previewVisible)
+        assertNull(prefs.lastCapture)
+        assertEquals(1, prefs.captureClears)
+        assertEquals("已删除照片", state.message)
+    }
+
+    @Test
+    fun captureDeletedStaleCaptureDoesNotClearNewerOne() {
+        val prefs = FakePreferences(lastCapture = VIDEO_CAPTURE)
+        val vm = CameraViewModel(controller, prefs) { now }
+        bindFullCamera(controller)
+        vm.openPreview()
+
+        vm.onCaptureDeleted(PHOTO_CAPTURE)
+        val state = vm.state.value
+        assertEquals(VIDEO_CAPTURE, state.lastCapture)
+        assertFalse(state.previewVisible)
+        assertEquals(VIDEO_CAPTURE, prefs.lastCapture)
+        assertEquals(0, prefs.captureClears)
+        assertNull(state.message)
+    }
+
+    @Test
+    fun captureDeleteFailureKeepsCaptureAndReportsReason() {
+        val prefs = FakePreferences(lastCapture = VIDEO_CAPTURE)
+        val vm = CameraViewModel(controller, prefs) { now }
+        bindFullCamera(controller)
+        vm.openPreview()
+
+        vm.onCaptureDeleteFailed(VIDEO_CAPTURE, "文件被占用")
+        assertEquals(VIDEO_CAPTURE, vm.state.value.lastCapture)
+        assertTrue(vm.state.value.previewVisible)
+        assertEquals("删除失败：文件被占用", vm.state.value.message)
+        assertEquals(0, prefs.captureClears)
+
+        vm.onCaptureDeleteFailed(PHOTO_CAPTURE, "忽略")
+        assertEquals("删除失败：文件被占用", vm.state.value.message)
+    }
+
+    @Test
+    fun shareUnavailableShowsMessage() {
+        val vm = CameraViewModel(controller, preferences) { now }
+        vm.onShareUnavailable()
+        assertEquals("没有可用于分享的应用", vm.state.value.message)
     }
 
     @Test
