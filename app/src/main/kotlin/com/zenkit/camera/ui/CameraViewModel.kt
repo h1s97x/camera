@@ -12,6 +12,7 @@ import com.zenkit.camera.domain.CameraSettings
 import com.zenkit.camera.domain.CaptureMode
 import com.zenkit.camera.domain.FlashMode
 import com.zenkit.camera.domain.LastCapture
+import com.zenkit.camera.domain.PhotoAspectRatio
 import com.zenkit.camera.domain.PhotoQuality
 import com.zenkit.camera.domain.RecordingStatus
 import com.zenkit.camera.domain.RecordingStoragePolicy
@@ -193,6 +194,14 @@ class CameraViewModel(
 
     fun closeSettings() {
         _state.update { it.copy(settingsVisible = false) }
+    }
+
+    fun setPhotoAspectRatio(ratio: PhotoAspectRatio) = updateSettings { it.copy(photoAspectRatio = ratio) }
+
+    /** 取景页画幅快捷按钮：仅在拍照模式空闲时循环切换下一个比例。 */
+    fun cyclePhotoAspectRatio() {
+        if (!_state.value.canCyclePhotoAspect) return
+        setPhotoAspectRatio(_state.value.settings.photoAspectRatio.next())
     }
 
     fun setPhotoQuality(quality: PhotoQuality) = updateSettings { it.copy(photoQuality = quality) }

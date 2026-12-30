@@ -9,6 +9,7 @@ class SettingsCodecTest {
     @Test
     fun roundTripAllFields() {
         val settings = CameraSettings(
+            photoAspectRatio = PhotoAspectRatio.RATIO_1_1,
             photoQuality = PhotoQuality.STANDARD,
             videoQuality = VideoQuality.UHD_4K,
             watermarkEnabled = true,
@@ -24,6 +25,7 @@ class SettingsCodecTest {
     fun legacyEncodedStringWithoutTitleFallsBackToDefaultTitle() {
         val decoded = SettingsCodec.decode("v1|pq=STANDARD|vq=HD_720P|wm=1|grid=1")
         assertEquals("相机", decoded.watermarkTitle)
+        assertEquals(PhotoAspectRatio.RATIO_4_3, decoded.photoAspectRatio)
         assertEquals(PhotoQuality.STANDARD, decoded.photoQuality)
         assertEquals(VideoQuality.HD_720P, decoded.videoQuality)
         assertTrue(decoded.watermarkEnabled)
@@ -39,7 +41,8 @@ class SettingsCodecTest {
 
     @Test
     fun invalidFieldsFallBackIndividually() {
-        val decoded = SettingsCodec.decode("v1|pq=ULTRA|vq=HD_720P|wm=yes|grid=1|cd=7")
+        val decoded = SettingsCodec.decode("v1|ar=LANDSCAPE|pq=ULTRA|vq=HD_720P|wm=yes|grid=1|cd=7")
+        assertEquals(PhotoAspectRatio.RATIO_4_3, decoded.photoAspectRatio)
         assertEquals(CameraSettings().photoQuality, decoded.photoQuality)
         assertEquals(VideoQuality.HD_720P, decoded.videoQuality)
         assertEquals(CameraSettings().watermarkEnabled, decoded.watermarkEnabled)
@@ -83,6 +86,15 @@ class SettingsCodecTest {
         assertEquals("A B C", SettingsCodec.decode("v1|wt=A\u0000B\u007FC").watermarkTitle)
         assertEquals("旅行 拍摄", SettingsCodec.decode("v1|wt=旅行\n拍摄").watermarkTitle)
         assertEquals(WatermarkFormatter.MAX_TITLE_LENGTH, SettingsCodec.decode("v1|wt=${"\u0000".repeat(20)}").watermarkTitle.length)
+    }
+
+    @Test
+    fun photoAspectRatioRoundTripsAllValues() {
+        for (ratio in PhotoAspectRatio.entries) {
+            val settings = CameraSettings(photoAspectRatio = ratio)
+            assertEquals(ratio, SettingsCodec.decode(SettingsCodec.encode(settings)).photoAspectRatio)
+            assertEquals(ratio, SettingsCodec.decode("v1|ar=${ratio.name}").photoAspectRatio)
+        }
     }
 
     @Test

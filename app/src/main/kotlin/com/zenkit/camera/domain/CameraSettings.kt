@@ -3,8 +3,9 @@ package com.zenkit.camera.domain
 /** 倒计时拍照可选秒数：0 表示关闭。 */
 val COUNTDOWN_OPTIONS = listOf(0, 3, 10)
 
-/** 相机偏好：画质、水印、网格线与倒计时拍照。 */
+/** 相机偏好：画幅比例、画质、水印、网格线与倒计时拍照。 */
 data class CameraSettings(
+    val photoAspectRatio: PhotoAspectRatio = PhotoAspectRatio.DEFAULT,
     val photoQuality: PhotoQuality = PhotoQuality.HIGH,
     val videoQuality: VideoQuality = VideoQuality.FHD_1080P,
     val watermarkEnabled: Boolean = false,
@@ -21,6 +22,7 @@ object SettingsCodec {
 
     fun encode(settings: CameraSettings): String = listOf(
         VERSION,
+        "ar=${settings.photoAspectRatio.name}",
         "pq=${settings.photoQuality.name}",
         "vq=${settings.videoQuality.name}",
         "wm=${if (settings.watermarkEnabled) 1 else 0}",
@@ -41,6 +43,7 @@ object SettingsCodec {
         }.toMap()
         val defaults = CameraSettings()
         return CameraSettings(
+            photoAspectRatio = enumOrNull<PhotoAspectRatio>(map["ar"]) ?: defaults.photoAspectRatio,
             photoQuality = enumOrNull<PhotoQuality>(map["pq"]) ?: defaults.photoQuality,
             videoQuality = enumOrNull<VideoQuality>(map["vq"]) ?: defaults.videoQuality,
             watermarkEnabled = when (map["wm"]) {

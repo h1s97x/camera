@@ -37,6 +37,7 @@ import com.zenkit.camera.domain.CaptureMode
 import com.zenkit.camera.domain.FlashMode
 import com.zenkit.camera.domain.LastCapture
 import com.zenkit.camera.domain.MediaKind
+import com.zenkit.camera.domain.PhotoAspectRatio
 import com.zenkit.camera.domain.PhotoNaming
 import com.zenkit.camera.domain.VideoQuality
 import com.zenkit.camera.domain.ZoomPolicy
@@ -156,10 +157,11 @@ class CameraXController(
     }
 
     override fun updateSettings(settings: CameraSettings) {
-        val qualityChanged = settings.photoQuality != this.settings.photoQuality ||
-            settings.videoQuality != this.settings.videoQuality
+        val previous = this.settings
+        val rebindNeeded = settings.videoQuality != previous.videoQuality ||
+            (captureMode == CaptureMode.PHOTO && settings.photoAspectRatio != previous.photoAspectRatio)
         this.settings = settings
-        if (!qualityChanged) return
+        if (!rebindNeeded) return
         val provider = cameraProvider ?: return
         if (recording != null || photoInFlight) {
             pendingRebind = true
@@ -429,7 +431,7 @@ class CameraXController(
     }
 
     /**
-     * 按成片画幅绑定 ViewPort（照片 3:4、视频 9:16），让预览、拍照与录像共享同一裁剪区域，取景即所得。
+     * 按成片画幅绑定 ViewPort（照片跟随所选画幅、视频固定 9:16），让预览、拍照与录像共享同一裁剪区域，取景即所得。
      * 个别设备不接受该画幅时退回默认绑定，至少保证相机可用。
      */
     private fun bindWithViewPort(
@@ -442,7 +444,7 @@ class CameraXController(
         video: VideoCapture<Recorder>,
     ): Camera {
         val rotation = view.display?.rotation ?: Surface.ROTATION_0
-        val viewPort = ViewPort.Builder(viewPortAspect(captureMode, rotation), rotation)
+        val viewPort = ViewPort.Builder(viewPortAspect(captureMode, settings.photoAspectRatio, rotation), rotation)
             .setScaleType(ViewPort.FILL_CENTER)
             .build()
         val group = UseCaseGroup.Builder()
@@ -459,10 +461,10 @@ class CameraXController(
         }
     }
 
-    /** ViewPort 比例按目标旋转方向给出：竖屏照片 3:4、视频 9:16；横屏时交换宽高（界面当前锁定竖屏）。 */
-    private fun viewPortAspect(mode: CaptureMode, rotation: Int): Rational {
+    /** ViewPort 比例按目标旋转方向给出：照片按所选竖屏画幅（4:3→3:4、1:1、16:9→9:16），视频 9:16；横屏时交换宽高。 */
+    private fun viewPortAspect(mode: CaptureMode, photoAspectRatio: PhotoAspectRatio, rotation: Int): Rational {
         val portrait = when (mode) {
-            CaptureMode.PHOTO -> Rational(3, 4)
+            CaptureMode.PHOTO -> Rational(photoAspectRatio.portraitWidth, photoAspectRatio.portraitHeight)
             CaptureMode.VIDEO -> Rational(9, 16)
         }
         return if (rotation == Surface.ROTATION_0 || rotation == Surface.ROTATION_180) {

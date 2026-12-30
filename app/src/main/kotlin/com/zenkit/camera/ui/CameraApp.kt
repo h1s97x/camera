@@ -178,6 +178,7 @@ private fun CameraContent(
         if (state.settingsVisible) {
             SettingsSheet(
                 settings = state.settings,
+                onPhotoAspectRatio = viewModel::setPhotoAspectRatio,
                 onPhotoQuality = viewModel::setPhotoQuality,
                 onVideoQuality = viewModel::setVideoQuality,
                 onCountdown = viewModel::setCountdownSeconds,

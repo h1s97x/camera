@@ -41,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.zenkit.camera.domain.COUNTDOWN_OPTIONS
 import com.zenkit.camera.domain.CameraSettings
+import com.zenkit.camera.domain.PhotoAspectRatio
 import com.zenkit.camera.domain.PhotoQuality
 import com.zenkit.camera.domain.VideoQuality
 import com.zenkit.camera.domain.WatermarkFormatter
@@ -57,13 +58,14 @@ import com.zenkit.camera.ui.theme.CameraShapes
 import com.zenkit.camera.ui.theme.LocalCameraPalette
 
 /**
- * 基础设置面板：照片画质、视频画质、水印与网格线。
+ * 基础设置面板：照片画幅比例、照片 / 视频画质、水印与网格线。
  * 卡片化分组 + 头部 / 各区块错峰入场；面板跟随系统深浅色（由根部 CameraTheme 提供调色板）。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsSheet(
     settings: CameraSettings,
+    onPhotoAspectRatio: (PhotoAspectRatio) -> Unit,
     onPhotoQuality: (PhotoQuality) -> Unit,
     onVideoQuality: (VideoQuality) -> Unit,
     onCountdown: (Int) -> Unit,
@@ -76,6 +78,7 @@ fun SettingsSheet(
     val palette = LocalCameraPalette.current
     val haptics = rememberCameraHaptics()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val photoAspectRatios = PhotoAspectRatio.entries
     val photoQualities = PhotoQuality.entries
     val videoQualities = VideoQuality.entries
     val doneInteraction = remember { MutableInteractionSource() }
@@ -167,6 +170,31 @@ fun SettingsSheet(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
+                    CameraSectionLabel("照片画幅比例")
+                    CameraSettingCard {
+                        CameraSegmented(
+                            options = photoAspectRatios.map { it.label },
+                            selectedIndex = photoAspectRatios.indexOf(settings.photoAspectRatio),
+                            onSelect = { onPhotoAspectRatio(photoAspectRatios[it]) },
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = "竖屏成片对应当前 ${settings.photoAspectRatio.portraitLabel}，取景与成片保持同一画幅",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.muted,
+                            modifier = Modifier.padding(horizontal = 2.dp),
+                        )
+                    }
+                }
+            }
+
+            CameraReveal(
+                shown = revealed,
+                delayMs = 120,
+                slide = 16,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
                     CameraSectionLabel("照片画质")
                     CameraSettingCard {
                         CameraSegmented(
@@ -187,7 +215,7 @@ fun SettingsSheet(
 
             CameraReveal(
                 shown = revealed,
-                delayMs = 120,
+                delayMs = 180,
                 slide = 16,
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -212,7 +240,7 @@ fun SettingsSheet(
 
             CameraReveal(
                 shown = revealed,
-                delayMs = 180,
+                delayMs = 240,
                 slide = 16,
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -237,7 +265,7 @@ fun SettingsSheet(
 
             CameraReveal(
                 shown = revealed,
-                delayMs = 240,
+                delayMs = 300,
                 slide = 16,
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -296,7 +324,7 @@ fun SettingsSheet(
 
             CameraReveal(
                 shown = revealed,
-                delayMs = 300,
+                delayMs = 360,
                 slide = 12,
                 modifier = Modifier.fillMaxWidth(),
             ) {

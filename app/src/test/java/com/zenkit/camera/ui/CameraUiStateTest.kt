@@ -4,6 +4,7 @@ import com.zenkit.camera.domain.CameraSettings
 import com.zenkit.camera.domain.CaptureMode
 import com.zenkit.camera.domain.LastCapture
 import com.zenkit.camera.domain.MediaKind
+import com.zenkit.camera.domain.PhotoAspectRatio
 import com.zenkit.camera.domain.RecordingStatus
 import com.zenkit.camera.domain.SecondaryAction
 import com.zenkit.camera.domain.ShutterAction
@@ -162,6 +163,30 @@ class CameraUiStateTest {
             "正在补光",
             CameraUiState(screenFlashActive = true, photoBusy = true).shutterLabel,
         )
+    }
+
+    @Test
+    fun previewAspectFollowsPhotoRatioAndKeepsVideoPortraitAspect() {
+        assertEquals(0.75f, CameraUiState().previewAspectRatio)
+        for (ratio in PhotoAspectRatio.entries) {
+            val state = CameraUiState(settings = CameraSettings(photoAspectRatio = ratio))
+            assertEquals(ratio.portraitAspect, state.previewAspectRatio)
+            assertTrue(state.canCyclePhotoAspect)
+        }
+        assertEquals(
+            9f / 16f,
+            CameraUiState(
+                mode = CaptureMode.VIDEO,
+                settings = CameraSettings(photoAspectRatio = PhotoAspectRatio.RATIO_1_1),
+            ).previewAspectRatio,
+        )
+        assertFalse(
+            CameraUiState(
+                mode = CaptureMode.VIDEO,
+                settings = CameraSettings(photoAspectRatio = PhotoAspectRatio.RATIO_1_1),
+            ).canCyclePhotoAspect,
+        )
+        assertFalse(CameraUiState(recording = RecordingStatus.RECORDING).canCyclePhotoAspect)
     }
 
     @Test

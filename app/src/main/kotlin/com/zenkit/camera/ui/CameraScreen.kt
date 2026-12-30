@@ -116,7 +116,7 @@ import kotlin.math.roundToInt
 
 /**
  * 相机取景页：CameraX 预览 + 网格 / 对焦圈 / 变焦档位 / 模式与快门控制 + 设置面板。
- * 布局固定竖屏（Activity 已锁定 portrait），取景画幅与成片一致（照片 3:4、视频 9:16，居中显示不裁切）。
+ * 布局固定竖屏（Activity 已锁定 portrait），取景画幅与成片一致（照片跟随所选比例、视频 9:16，居中显示不裁切）。
  * 无论系统深浅色，取景界面始终固定相机黑场（[darkCameraPalette]），避免浅色模式下取景区发灰。
  */
 @Composable
@@ -253,9 +253,9 @@ private fun CameraScreenContent(
     val minZoom by rememberUpdatedState(state.minZoomRatio)
     val maxZoom by rememberUpdatedState(state.maxZoomRatio)
 
-    // 取景画幅跟随成片：照片 3:4、录像 9:16，切换模式时平滑过渡
+    // 取景画幅跟随成片：照片按所选画幅（4:3→3:4、1:1、16:9→9:16）、录像固定 9:16，切换时平滑过渡
     val previewAspect by animateFloatAsState(
-        targetValue = if (state.mode == CaptureMode.VIDEO) 9f / 16f else 3f / 4f,
+        targetValue = state.previewAspectRatio,
         animationSpec = CameraMotion.mediumTween(),
         label = "previewAspect",
     )
@@ -389,6 +389,23 @@ private fun CameraScreenContent(
                         active = state.flashMode != FlashMode.OFF,
                         enabled = state.canChangeFlash,
                         onClick = viewModel::cycleFlash,
+                    )
+                }
+            }
+            // 拍照画幅快捷切换：点击在 4:3 / 1:1 / 16:9 间循环，录像模式隐藏
+            if (state.mode == CaptureMode.PHOTO) {
+                CameraReveal(
+                    shown = entered,
+                    delayMs = 20,
+                    slide = -12,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                ) {
+                    CameraToolButton(
+                        icon = CameraIcons.AspectRatio,
+                        contentDescription = "切换照片画幅，当前 ${state.settings.photoAspectRatio.label}",
+                        label = state.settings.photoAspectRatio.label,
+                        enabled = state.canCyclePhotoAspect,
+                        onClick = viewModel::cyclePhotoAspectRatio,
                     )
                 }
             }

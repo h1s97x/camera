@@ -188,6 +188,29 @@ object CameraIcons {
         }
     }
 
+    /** 照片画幅比例：四角取景框 + 中心画幅框。 */
+    val AspectRatio: ImageVector by lazy {
+        strokeIcon("AspectRatio") {
+            moveTo(4f, 8f)
+            lineTo(4f, 4f)
+            lineTo(8f, 4f)
+            moveTo(16f, 4f)
+            lineTo(20f, 4f)
+            lineTo(20f, 8f)
+            moveTo(20f, 16f)
+            lineTo(20f, 20f)
+            lineTo(16f, 20f)
+            moveTo(8f, 20f)
+            lineTo(4f, 20f)
+            lineTo(4f, 16f)
+            moveTo(8f, 9f)
+            lineTo(16f, 9f)
+            lineTo(16f, 15f)
+            lineTo(8f, 15f)
+            close()
+        }
+    }
+
     val Pause: ImageVector by lazy {
         fillIcon("Pause") {
             moveTo(6.5f, 5f)

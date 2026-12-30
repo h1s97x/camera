@@ -82,6 +82,14 @@ data class CameraUiState(
     val canChangeFlash: Boolean
         get() = cameraReady && hasFlashUnit
 
+    /** 取景容器宽高比：照片跟随所选画幅，视频固定竖屏 9:16。 */
+    val previewAspectRatio: Float
+        get() = if (mode == CaptureMode.VIDEO) 9f / 16f else settings.photoAspectRatio.portraitAspect
+
+    /** 取景页快捷画幅按钮只在拍照模式空闲时可用。 */
+    val canCyclePhotoAspect: Boolean
+        get() = mode == CaptureMode.PHOTO && !controlsLocked
+
     val zoomPresets: List<Float>
         get() = ZoomPolicy.presets(minZoomRatio, maxZoomRatio)
 

@@ -9,6 +9,7 @@ import com.zenkit.camera.domain.CaptureMode
 import com.zenkit.camera.domain.FlashMode
 import com.zenkit.camera.domain.LastCapture
 import com.zenkit.camera.domain.MediaKind
+import com.zenkit.camera.domain.PhotoAspectRatio
 import com.zenkit.camera.domain.PhotoQuality
 import com.zenkit.camera.domain.RecordingStatus
 import com.zenkit.camera.domain.ScreenFlashPolicy
@@ -512,12 +513,14 @@ class CameraViewModelTest {
     @Test
     fun settingsUpdatePersistsAndForwardsToController() {
         val initial = preferences.settings
+        viewModel.setPhotoAspectRatio(PhotoAspectRatio.RATIO_1_1)
         viewModel.setPhotoQuality(PhotoQuality.STANDARD)
         viewModel.setVideoQuality(VideoQuality.UHD_4K)
         viewModel.setWatermarkEnabled(true)
         viewModel.setGridEnabled(true)
 
         val expected = CameraSettings(
+            photoAspectRatio = PhotoAspectRatio.RATIO_1_1,
             photoQuality = PhotoQuality.STANDARD,
             videoQuality = VideoQuality.UHD_4K,
             watermarkEnabled = true,
@@ -526,12 +529,36 @@ class CameraViewModelTest {
         assertEquals(expected, viewModel.state.value.settings)
         assertEquals(expected, preferences.settings)
         assertEquals(expected, controller.receivedSettings)
-        assertEquals(4, preferences.settingsSaves)
+        assertEquals(5, preferences.settingsSaves)
         assertTrue(initial != expected)
 
         // 相同取值不重复保存
         viewModel.setGridEnabled(true)
-        assertEquals(4, preferences.settingsSaves)
+        assertEquals(5, preferences.settingsSaves)
+    }
+
+    @Test
+    fun cyclePhotoAspectRatioOnlyInIdlePhotoMode() {
+        val saves = preferences.settingsSaves
+        viewModel.cyclePhotoAspectRatio()
+        assertEquals(PhotoAspectRatio.RATIO_1_1, viewModel.state.value.settings.photoAspectRatio)
+        assertEquals(PhotoAspectRatio.RATIO_1_1, preferences.settings.photoAspectRatio)
+        assertEquals(PhotoAspectRatio.RATIO_1_1, controller.receivedSettings?.photoAspectRatio)
+        assertEquals(saves + 1, preferences.settingsSaves)
+
+        viewModel.cyclePhotoAspectRatio()
+        assertEquals(PhotoAspectRatio.RATIO_16_9, viewModel.state.value.settings.photoAspectRatio)
+        viewModel.cyclePhotoAspectRatio()
+        assertEquals(PhotoAspectRatio.RATIO_4_3, viewModel.state.value.settings.photoAspectRatio)
+
+        bindFullCamera(controller)
+        viewModel.selectMode(CaptureMode.VIDEO)
+        controller.calls.clear()
+        val savesInVideo = preferences.settingsSaves
+        viewModel.cyclePhotoAspectRatio()
+        assertEquals(PhotoAspectRatio.RATIO_4_3, viewModel.state.value.settings.photoAspectRatio)
+        assertEquals(savesInVideo, preferences.settingsSaves)
+        assertTrue(controller.calls.isEmpty())
     }
 
     @Test
