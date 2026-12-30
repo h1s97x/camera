@@ -50,6 +50,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -68,6 +69,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -82,6 +84,7 @@ import com.zenkit.camera.domain.PhotoZoom
 import com.zenkit.camera.domain.PhotoZoomPolicy
 import com.zenkit.camera.domain.PlaybackSpeed
 import com.zenkit.camera.domain.RecordingTimer
+import com.zenkit.camera.domain.VideoVolumePolicy
 import com.zenkit.camera.ui.components.CameraCircleButton
 import com.zenkit.camera.ui.components.CameraEmptyBlock
 import com.zenkit.camera.ui.components.CameraIcons
@@ -117,7 +120,7 @@ private sealed interface ImageLoadState {
 }
 
 /**
- * 最近一次拍摄的全屏快速预览：照片自适应显示；视频循环播放，支持点按暂停 / 继续、进度拖动、静音与 1x / 1.5x / 2x 倍速切换。
+ * 最近一次拍摄的全屏快速预览：照片自适应显示；视频循环播放，支持点按暂停 / 继续、进度拖动、静音与音量调节、1x / 1.5x / 2x 倍速切换。
  * 顶部支持分享与删除（删除前二次确认），固定深色背景。
  */
 @Composable
@@ -537,7 +540,8 @@ private fun VideoContent(capture: LastCapture) {
     var ready by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     var playing by remember { mutableStateOf(true) }
-    var muted by remember { mutableStateOf(false) }
+    var volumeState by remember(capture.uri) { mutableStateOf(VideoVolumePolicy.initial()) }
+    val currentVolume by rememberUpdatedState(volumeState)
     var speed by remember(capture.uri) { mutableStateOf(PlaybackSpeed.DEFAULT) }
     var durationMs by remember { mutableStateOf(0) }
     var positionMs by remember { mutableStateOf(0) }
@@ -585,12 +589,24 @@ private fun VideoContent(capture: LastCapture) {
         }
     }
 
-    val toggleMute: () -> Unit = {
-        val next = !muted
-        muted = next
-        val volume = if (next) 0f else 1f
+    val applyVolume: (VideoVolumePolicy.State) -> Unit = { state ->
+        val volume = VideoVolumePolicy.effectiveVolume(state)
         runCatching { mediaPlayer?.setVolume(volume, volume) }
+    }
+
+    val toggleMute: () -> Unit = {
+        val next = VideoVolumePolicy.toggleMute(volumeState)
+        volumeState = next
+        applyVolume(next)
         haptics.tick()
+    }
+
+    val changeVolume: (Float) -> Unit = { fraction ->
+        val next = VideoVolumePolicy.withVolume(volumeState, fraction)
+        if (next != volumeState) {
+            volumeState = next
+            applyVolume(next)
+        }
     }
 
     val toggleSpeed: () -> Unit = {
@@ -619,7 +635,7 @@ private fun VideoContent(capture: LastCapture) {
                         setOnPreparedListener { mp ->
                             mediaPlayer = mp
                             mp.isLooping = true
-                            val volume = if (muted) 0f else 1f
+                            val volume = VideoVolumePolicy.effectiveVolume(currentVolume)
                             mp.setVolume(volume, volume)
                             runCatching {
                                 val params = runCatching { mp.playbackParams }.getOrNull() ?: PlaybackParams()
@@ -691,13 +707,16 @@ private fun VideoContent(capture: LastCapture) {
                 }
                 VideoControlBar(
                     playing = playing,
-                    muted = muted,
+                    volume = VideoVolumePolicy.effectiveVolume(volumeState),
+                    muted = VideoVolumePolicy.isMuted(volumeState),
+                    volumeLabel = VideoVolumePolicy.label(volumeState),
                     speed = speed,
                     durationMs = durationMs,
                     positionMs = positionMs,
                     scrubMs = scrubMs,
                     onTogglePlay = togglePlayback,
                     onToggleMute = toggleMute,
+                    onVolumeChange = changeVolume,
                     onToggleSpeed = toggleSpeed,
                     onScrub = { target ->
                         scrubMs = target.coerceIn(0f, durationMs.toFloat().coerceAtLeast(1f))
@@ -724,17 +743,20 @@ private fun VideoContent(capture: LastCapture) {
     }
 }
 
-/** 视频预览控制条：播放 / 暂停、进度滑块、已播 / 总时长、倍速与静音切换。 */
+/** 视频预览控制条：播放 / 暂停、进度滑块、已播 / 总时长、倍速、静音切换与音量滑块。 */
 @Composable
 private fun VideoControlBar(
     playing: Boolean,
+    volume: Float,
     muted: Boolean,
+    volumeLabel: String,
     speed: Float,
     durationMs: Int,
     positionMs: Int,
     scrubMs: Float?,
     onTogglePlay: () -> Unit,
     onToggleMute: () -> Unit,
+    onVolumeChange: (Float) -> Unit,
     onToggleSpeed: () -> Unit,
     onScrub: (Float) -> Unit,
     onSeekFinished: () -> Unit,
@@ -743,67 +765,100 @@ private fun VideoControlBar(
     val palette = LocalCameraPalette.current
     val total = durationMs.coerceAtLeast(1)
     val shownPosition = (scrubMs ?: positionMs.toFloat()).coerceIn(0f, total.toFloat())
-    Row(
+    Column(
         modifier = modifier
             .clip(CameraShapes.Card)
             .background(Color(0x99000000))
             .border(1.dp, Color.White.copy(alpha = 0.12f), CameraShapes.Card)
             .padding(horizontal = 10.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        CameraCircleButton(
-            icon = if (playing) CameraIcons.Pause else CameraIcons.Play,
-            contentDescription = if (playing) "暂停播放" else "继续播放",
-            onClick = onTogglePlay,
-            size = 38.dp,
-            iconSize = 18.dp,
-            background = Color.White.copy(alpha = 0.12f),
-        )
-        Slider(
-            value = shownPosition / total,
-            onValueChange = { fraction -> onScrub(fraction * total) },
-            onValueChangeFinished = onSeekFinished,
-            modifier = Modifier
-                .weight(1f)
-                .padding(horizontal = 4.dp),
-            colors = SliderDefaults.colors(
-                thumbColor = Color.White,
-                activeTrackColor = palette.accent,
-                inactiveTrackColor = Color.White.copy(alpha = 0.28f),
-            ),
-        )
-        Text(
-            text = "${RecordingTimer.formatDuration(shownPosition.toLong())} / ${RecordingTimer.formatDuration(durationMs.toLong())}",
-            style = MaterialTheme.typography.labelSmall,
-            color = Color.White.copy(alpha = 0.85f),
-            maxLines = 1,
-        )
-        Spacer(Modifier.width(6.dp))
-        Box(
-            modifier = Modifier
-                .heightIn(min = 38.dp)
-                .clip(CameraShapes.Pill)
-                .background(Color.White.copy(alpha = 0.12f))
-                .clickable(role = Role.Button, onClick = onToggleSpeed)
-                .padding(horizontal = 10.dp, vertical = 6.dp)
-                .semantics { contentDescription = "播放倍速 ${PlaybackSpeed.label(speed)}，点击切换" },
-            contentAlignment = Alignment.Center,
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
+            Slider(
+                value = shownPosition / total,
+                onValueChange = { fraction -> onScrub(fraction * total) },
+                onValueChangeFinished = onSeekFinished,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 4.dp)
+                    .semantics { contentDescription = "播放进度" },
+                colors = SliderDefaults.colors(
+                    thumbColor = Color.White,
+                    activeTrackColor = palette.accent,
+                    inactiveTrackColor = Color.White.copy(alpha = 0.28f),
+                ),
+            )
+            Spacer(Modifier.width(6.dp))
             Text(
-                text = PlaybackSpeed.label(speed),
-                style = MaterialTheme.typography.labelMedium,
-                color = Color.White,
+                text = "${RecordingTimer.formatDuration(shownPosition.toLong())} / ${RecordingTimer.formatDuration(durationMs.toLong())}",
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White.copy(alpha = 0.85f),
                 maxLines = 1,
             )
         }
-        Spacer(Modifier.width(6.dp))
-        CameraCircleButton(
-            icon = if (muted) CameraIcons.VolumeOff else CameraIcons.VolumeOn,
-            contentDescription = if (muted) "取消静音" else "静音",
-            onClick = onToggleMute,
-            size = 38.dp,
-            iconSize = 18.dp,
-            background = Color.White.copy(alpha = 0.12f),
-        )
+        Spacer(Modifier.height(2.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CameraCircleButton(
+                icon = if (playing) CameraIcons.Pause else CameraIcons.Play,
+                contentDescription = if (playing) "暂停播放" else "继续播放",
+                onClick = onTogglePlay,
+                size = 38.dp,
+                iconSize = 18.dp,
+                background = Color.White.copy(alpha = 0.12f),
+            )
+            Spacer(Modifier.width(6.dp))
+            Box(
+                modifier = Modifier
+                    .heightIn(min = 38.dp)
+                    .clip(CameraShapes.Pill)
+                    .background(Color.White.copy(alpha = 0.12f))
+                    .clickable(role = Role.Button, onClick = onToggleSpeed)
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                    .semantics { contentDescription = "播放倍速 ${PlaybackSpeed.label(speed)}，点击切换" },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = PlaybackSpeed.label(speed),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color.White,
+                    maxLines = 1,
+                )
+            }
+            Spacer(Modifier.width(6.dp))
+            CameraCircleButton(
+                icon = if (muted) CameraIcons.VolumeOff else CameraIcons.VolumeOn,
+                contentDescription = if (muted) "取消静音" else "静音",
+                onClick = onToggleMute,
+                size = 38.dp,
+                iconSize = 18.dp,
+                background = Color.White.copy(alpha = 0.12f),
+            )
+            Slider(
+                value = volume.coerceIn(0f, 1f),
+                onValueChange = onVolumeChange,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 4.dp)
+                    .semantics { contentDescription = "播放音量 $volumeLabel" },
+                colors = SliderDefaults.colors(
+                    thumbColor = Color.White,
+                    activeTrackColor = palette.accent,
+                    inactiveTrackColor = Color.White.copy(alpha = 0.28f),
+                ),
+            )
+            Text(
+                text = volumeLabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White.copy(alpha = 0.85f),
+                maxLines = 1,
+                modifier = Modifier.width(34.dp),
+                textAlign = TextAlign.End,
+            )
+        }
     }
 }
