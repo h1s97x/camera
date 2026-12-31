@@ -27,6 +27,27 @@ Android 原生相机应用，简体中文界面，基于 CameraX，纯本地运�
 
 构建产物位于 `app/build/outputs/apk/debug/app-debug.apk`，可通过 `adb install` 安装。单元测试使用 `./gradlew :app:testDebugUnitTest`。
 
+## CI 与覆盖率
+
+- **持续集成**：CNB 通过 `.cnb.yml` 与 `ci/android.Dockerfile`（JDK 17 + Android SDK 36）运行流水线，并挂载 `gradle:/root/.gradle:copy-on-write` 缓存：
+  - 推送 `main`：`build-and-test` 运行 `:app:testDebugUnitTest`、`:app:assembleDebug`、`:app:ktlintCheck`、`:app:koverXmlReportDebug`、`:app:koverVerifyDebug`；同一推送还会由 `sync-to-github` 同步到 GitHub 同名仓库。
+  - Pull Request 到 `main`：`pull-request-check` 运行同样的测试、构建、ktlint 与覆盖率检查；不引用密钥、不同步 GitHub。
+- **覆盖率**：使用 Kover Gradle 插件 `0.9.11`（Apache-2.0），仅统计 `:app` debug 变体的本地 JVM 单元测试（29 个测试类 / 253 项测试），不包含 `androidTest` / 真机插桩测试；统计范围包含 Compose UI 与 `BuildConfig` 等。
+- **最低门槛**：`app/build.gradle.kts` 的 Kover 验证规则要求 debug 变体行覆盖率（LINE）不低于 **15%**（`minBound(15)`），低于门槛时 `koverVerifyDebug` 失败并阻断流水线。
+- **当前基线（2027-01-01）**：行 19.54%（919 / 4702）、指令 17.19%（7461 / 43397）、分支 28.41%（636 / 2239）、方法 36.38%（247 / 679）、类 39.68%（50 / 126）。门槛按当前行覆盖率留出约 4.5 个百分点波动余量。
+- **本地执行**：
+
+  ```bash
+  # 单测、构建、ktlint 与覆盖率门槛一次跑完
+  ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:ktlintCheck \
+    :app:koverXmlReportDebug :app:koverVerifyDebug
+
+  # 单独生成 HTML / XML 覆盖率报告（会自动运行 debug 单测）
+  ./gradlew :app:koverHtmlReportDebug :app:koverXmlReportDebug
+  ```
+
+  本地如需改用 zenkit-common 源码联调，可在命令后追加 `-PzenkitCommonPath=<zenkit-common 源码目录>`。覆盖率报告位于 `app/build/reports/kover/htmlDebug/index.html` 与 `app/build/reports/kover/reportDebug.xml`，详细基线见 [docs/ENGINEERING.md](docs/ENGINEERING.md)。
+
 ## 权限与隐私
 
 | 权限 | 用途 |
@@ -50,7 +71,7 @@ Android 原生相机应用，简体中文界面，基于 CameraX，纯本地运�
 - 录像暂停依赖设备与 CameraX 支持，不支持时会给出提示；录像防抖依赖设备与 CameraX 视频防抖能力，部分镜头或画质 / 高帧率下可能被设备自动忽略或降级，界面会按能力置灰说明；全屏预览视频使用系统 VideoView 循环播放，支持播放 / 暂停、进度拖动、0–100% 音量滑块与静音切换（静音后再取消恢复原音量）、1x / 1.5x / 2x 倍速切换与上一帧 / 下一帧逐帧步进（按视频采集帧率计算每帧时长，读取失败回退 30fps，步进时自动暂停并以精确 seek 定位），退到后台或锁屏时自动暂停；不支持慢速连续拖动逐帧。
 - 预览删除依赖系统 MediaStore / 文件删除权限与设备实现，个别定制系统可能拒绝删除并给出失败提示；分享能否调起取决于设备是否安装可接收分享的应用。
 - 录像期间按返回键会先确认是否结束并保存当前录像；退到后台或锁屏时录像可能随生命周期中断。
-- 目前仅提供 debug 构建，尚未上架应用商店。当前版本 0.0.4（`VERSION_NAME=0.0.4`，`VERSION_CODE=4`）。
+- 目前仅提供 debug 构建，尚未上架应用商店。当前版本 0.0.5（`VERSION_NAME=0.0.5`，`VERSION_CODE=5`）。
 
 ## 许可证
 

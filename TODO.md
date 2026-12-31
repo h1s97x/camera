@@ -3,6 +3,12 @@
 > 记录尚未完成、被降级或明确不做的事项；已实现的功能见 `README.md`，变更见 `CHANGELOG.md`。
 > 需真机 / 模拟器逐项确认的验收步骤见 [`docs/DEVICE_ACCEPTANCE.md`](docs/DEVICE_ACCEPTANCE.md)。
 
+## 0.0.5（CI 与覆盖率铺设）
+
+- **已完成**：CNB `.cnb.yml` 的 `main.push` 的 `build-and-test` 与新增 `main.pull_request` 的 `pull-request-check` 均运行 `:app:testDebugUnitTest`、`:app:assembleDebug`、`:app:ktlintCheck`、`:app:koverXmlReportDebug`、`:app:koverVerifyDebug`；`sync-to-github` 仍只在 `main.push` 执行，PR 作业不引用密钥。`app/build.gradle.kts` 新增 Kover debug 变体验证规则（行覆盖率最低 15%，`minBound(15)`，按当前 19.54% 基线留约 4.5 个百分点余量）；README 新增「CI 与覆盖率」章节，`docs/ENGINEERING.md` 更新至当前基线。
+- **静态验证**：JVM 单测 253 项全过（29 个测试类），`:app:testDebugUnitTest`、`:app:assembleDebug`、`:app:ktlintCheck`、`:app:koverXmlReportDebug`、`:app:koverVerifyDebug` 均通过；覆盖率（debug 变体，JVM 单测）：行 19.54%（919 / 4702）、指令 17.19%（7461 / 43397）、分支 28.41%（636 / 2239）、方法 36.38%（247 / 679）、类 39.68%（50 / 126）；版本号 `0.0.5`（`VERSION_CODE=5`），不改业务功能，未新增运行时依赖。
+- **未验证**：CNB 远端的 `main.push` 构建、`pull_request` 触发、Docker 构建 / Gradle 缓存与 GitHub 同步未在本机实测，仅验证了 `.cnb.yml` 与 clock / notes 同构及本地等效 Gradle 命令；未启动模拟器 / 真机。
+
 ## 设备实测
 
 2026-12-28 在共享模拟器（AVD `CnbPocket_API36`，API 36，1080×2400）上做过一轮冒烟：
@@ -63,4 +69,4 @@
 - **旧系统存储**：Android 9 及以下保存路径（公共 `DCIM/Camera` + `DATA` 列 + `WRITE_EXTERNAL_STORAGE`）仅实现代码路径，未在 API 26–28 设备 / 模拟器实测；同名文件冲突追加 `_1` 后缀时，已把实际落盘文件名回写到最近拍摄记录与录像 `DISPLAY_NAME`。
 - **格式与兼容**：未支持 HEIF / RAW / 10-bit HDR 输出，统一保存 JPEG；缩略图与预览用 `BitmapFactory` 采样解码，不读取 EXIF 方向（自有照片已按旋转角度摆正后写入）。
 - **传递依赖带入的权限**：`ACCESS_NETWORK_STATE` 由 `camera-video` 传递依赖的 `androidx.media3:media3-common` 自动声明，已在清单中用 `tools:node="remove"` 移除；需在真机 / 模拟器上复测录像与预览确认无影响。
-- **工程与发布**：仅简体中文；未做平板 / 折叠屏适配、桌面小组件；无障碍仅补了快门按钮状态化朗读文案（拍照 / 取消倒计时 / 开始录像 / 停止录像并保存 / 正在补光 / 正在处理照片 / 正在连拍）、进度与音量滑块描述与部分控件 `selected` 语义，其余完整无障碍适配（焦点顺序、全部按钮朗读、大字体布局）待做（设置面板与权限引导页已支持纵向滚动与软键盘避让，主 / 次按钮、分段选择器、胶囊按钮、变焦档位与视频倍速按钮已针对大字体自适应高度并允许换行，尚待在最大字号下实机目视核对）；桌面长按快捷方式（拍照 / 录像）已接入静态 `res/xml/shortcuts.xml`，配置重建后不再重复应用快捷方式动作（均已补单测），待真机 launcher 目视核对；签名配置与 release / AAB 构建待统一处理；当前版本 `0.0.4`（`VERSION_NAME=0.0.4`，`VERSION_CODE=4`，仅 debug 构建，未打 tag）；代码已推送至 CNB 远端 `main`，暂未建 tag / 发版。
+- **工程与发布**：仅简体中文；未做平板 / 折叠屏适配、桌面小组件；无障碍仅补了快门按钮状态化朗读文案（拍照 / 取消倒计时 / 开始录像 / 停止录像并保存 / 正在补光 / 正在处理照片 / 正在连拍）、进度与音量滑块描述与部分控件 `selected` 语义，其余完整无障碍适配（焦点顺序、全部按钮朗读、大字体布局）待做（设置面板与权限引导页已支持纵向滚动与软键盘避让，主 / 次按钮、分段选择器、胶囊按钮、变焦档位与视频倍速按钮已针对大字体自适应高度并允许换行，尚待在最大字号下实机目视核对）；桌面长按快捷方式（拍照 / 录像）已接入静态 `res/xml/shortcuts.xml`，配置重建后不再重复应用快捷方式动作（均已补单测），待真机 launcher 目视核对；签名配置与 release / AAB 构建待统一处理；CNB 已配置 `main.push` 与 `main.pull_request` 检查流水线并接入 Kover 行覆盖率门槛（15%），但尚未在 CNB 服务端实际触发验证（含 PR 作业不引用密钥、不同步 GitHub 与 GitHub 同步）；当前版本 `0.0.5`（`VERSION_NAME=0.0.5`，`VERSION_CODE=5`，仅 debug 构建，未打 tag）；代码已推送至 CNB 远端 `main`，暂未建 tag / 发版。
